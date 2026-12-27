@@ -1,0 +1,220 @@
+@page "/admin/users"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject AdminService AdminService
+@rendermode InteractiveServer
+
+<style>
+    @@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .au-fade{animation:fadeUp 0.5s ease both}
+    .user-row{transition:background 0.15s}
+    .user-row:hover{background:#F8FAFC!important}
+    .filter-input:focus{border-color:#6366F1!important;box-shadow:0 0 0 3px rgba(99,102,241,0.12);outline:none}
+    .filter-input{transition:border-color 0.2s,box-shadow 0.2s}
+    .act-btn{transition:all 0.15s ease;cursor:pointer;border:none;font-family:inherit;font-size:0.78rem;font-weight:700;border-radius:8px;padding:0.35rem 0.85rem}
+    .act-btn:hover{transform:translateY(-1px)}
+</style>
+
+<!-- Header -->
+<div style="background:linear-gradient(135deg,#1E1B4B 0%,#312E81 50%,#4C1D95 100%);
+            padding:2.5rem 2rem 4.5rem;position:relative;overflow:hidden;">
+    <div style="position:absolute;top:-80px;right:-80px;width:350px;height:350px;
+                border-radius:50%;background:rgba(139,92,246,0.12);"></div>
+    <div style="max-width:1200px;margin:0 auto;position:relative;z-index:1;" class="au-fade">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
+            <div>
+                <a href="/admin/dashboard"
+                   style="display:inline-flex;align-items:center;gap:0.4rem;
+                          color:rgba(167,139,250,0.8);text-decoration:none;font-size:0.82rem;
+                          font-weight:600;margin-bottom:0.75rem;">
+                    ← Admin Dashboard
+                </a>
+                <h1 style="margin:0 0 0.4rem;font-size:2rem;font-weight:800;color:white;letter-spacing:-0.02em;">
+                    User Management
+                </h1>
+                <p style="margin:0;color:rgba(196,181,253,0.8);font-size:0.9rem;">
+                    Search, ban, unban, or remove users from the platform
+                </p>
+            </div>
+            @if (users != null)
+            {
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                    @foreach (var s in new[]{
+                        (users.Count.ToString(), "Total Users", "#6366F1"),
+                        (users.Count(u=>u.IsBanned).ToString(), "Banned", "#EF4444"),
+                        (users.Count(u=>u.Role==UserRole.Instructor).ToString(), "Instructors", "#10B981"),
+                    })
+                    {
+                        <div style="background:rgba(255,255,255,0.08);backdrop-filter:blur(10px);
+                                    border:1px solid rgba(255,255,255,0.12);border-radius:12px;
+                                    padding:0.6rem 1.1rem;text-align:center;">
+                            <div style="font-size:1.35rem;font-weight:800;color:white;">@s.Item1</div>
+                            <div style="font-size:0.72rem;color:rgba(255,255,255,0.6);font-weight:600;
+                                        text-transform:uppercase;letter-spacing:0.05em;">@s.Item2</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div style="max-width:1200px;margin:-2.5rem auto 0;padding:0 1.5rem 4rem;position:relative;z-index:2;">
+
+    <!-- Search & filter bar -->
+    <div class="au-fade"
+         style="background:white;border-radius:16px;padding:1.25rem 1.5rem;
+                box-shadow:0 8px 28px rgba(0,0,0,0.08);border:1px solid #F1F5F9;
+                margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
+        <div style="flex:1;min-width:200px;">
+            <label style="display:block;font-size:0.78rem;font-weight:700;color:#64748B;
+                          text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.35rem;">
+                🔍 Search Users
+            </label>
+            <input @bind="searchTerm" @bind:event="oninput" @onkeyup="LoadUsers"
+                   placeholder="Search by name or email…"
+                   class="filter-input"
+                   style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                          padding:0.65rem 0.9rem;font-size:0.875rem;box-sizing:border-box;" />
+        </div>
+        <div style="width:200px;flex-shrink:0;">
+            <label style="display:block;font-size:0.78rem;font-weight:700;color:#64748B;
+                          text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.35rem;">
+                👤 Role Filter
+            </label>
+            <select @bind="roleFilterStr" @bind:after="LoadUsers"
+                    class="filter-input"
+                    style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                           padding:0.65rem 0.9rem;font-size:0.875rem;background:white;
+                           box-sizing:border-box;cursor:pointer;">
+                <option value="">All Roles</option>
+                <option value="Student">Students</option>
+                <option value="Instructor">Instructors</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Users table card -->
+    <div class="au-fade"
+         style="background:white;border-radius:20px;
+                box-shadow:0 4px 20px rgba(0,0,0,0.07);border:1px solid #F1F5F9;
+                overflow:hidden;animation-delay:0.1s;">
+
+        @if (users == null)
+        {
+            <div style="padding:4rem;text-align:center;color:#94A3B8;">Loading users…</div>
+        }
+        else if (!users.Any())
+        {
+            <div style="padding:4rem;text-align:center;">
+                <div style="font-size:3rem;margin-bottom:1rem;">👥</div>
+                <p style="color:#94A3B8;margin:0;">No users found matching your criteria.</p>
+            </div>
+        }
+        else
+        {
+            <!-- Table header -->
+            <div style="display:grid;grid-template-columns:2fr 2.5fr 1fr 1fr 1.5fr;
+                        background:#F8FAFC;border-bottom:2px solid #E2E8F0;
+                        padding:0.75rem 1.5rem;gap:1rem;">
+                @foreach (var h in new[]{"User","Email","Role","Status","Actions"})
+                {
+                    <div style="font-size:0.72rem;font-weight:700;color:#64748B;
+                                text-transform:uppercase;letter-spacing:0.07em;">@h</div>
+                }
+            </div>
+
+            @foreach (var user in users)
+            {
+                <div class="user-row"
+                     style="display:grid;grid-template-columns:2fr 2.5fr 1fr 1fr 1.5fr;
+                            padding:1rem 1.5rem;gap:1rem;align-items:center;
+                            border-bottom:1px solid #F1F5F9;">
+
+                    <!-- User name + avatar -->
+                    <div style="display:flex;align-items:center;gap:0.75rem;">
+                        <div style="width:36px;height:36px;border-radius:50%;flex-shrink:0;
+                                    background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                    display:flex;align-items:center;justify-content:center;
+                                    color:white;font-weight:700;font-size:0.85rem;">
+                            @(user.Name?.Length > 0 ? user.Name[0].ToString().ToUpper() : "?")
+                        </div>
+                        <span style="font-weight:600;color:#1E293B;font-size:0.9rem;">@user.Name</span>
+                    </div>
+
+                    <!-- Email -->
+                    <span style="color:#64748B;font-size:0.85rem;
+                                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                        @user.Email
+                    </span>
+
+                    <!-- Role badge -->
+                    <span style="display:inline-block;padding:0.2rem 0.7rem;border-radius:999px;
+                                 font-size:0.72rem;font-weight:700;
+                                 background:@(user.Role==UserRole.Instructor?"rgba(99,102,241,0.1)":user.Role==UserRole.Admin?"rgba(220,38,38,0.1)":"rgba(16,185,129,0.1)");
+                                 color:@(user.Role==UserRole.Instructor?"#6366F1":user.Role==UserRole.Admin?"#DC2626":"#059669");">
+                        @user.Role
+                    </span>
+
+                    <!-- Status -->
+                    <span style="display:inline-flex;align-items:center;gap:0.3rem;
+                                 font-size:0.82rem;font-weight:600;
+                                 color:@(user.IsBanned?"#EF4444":"#10B981");">
+                        <span style="width:7px;height:7px;border-radius:50%;flex-shrink:0;
+                                     background:@(user.IsBanned?"#EF4444":"#10B981");"></span>
+                        @(user.IsBanned ? "Banned" : "Active")
+                    </span>
+
+                    <!-- Actions -->
+                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                        @if (user.Role != UserRole.Admin)
+                        {
+                            <button class="act-btn"
+                                    @onclick="() => ToggleBan(user.Id)"
+                                    style="background:@(user.IsBanned?"rgba(16,185,129,0.1)":"rgba(245,158,11,0.1)");
+                                           color:@(user.IsBanned?"#059669":"#D97706");">
+                                @(user.IsBanned ? "✓ Unban" : "⊘ Ban")
+                            </button>
+                            <button class="act-btn"
+                                    @onclick="() => DeleteUser(user.Id)"
+                                    style="background:rgba(239,68,68,0.08);color:#EF4444;">
+                                🗑️ Delete
+                            </button>
+                        }
+                        else
+                        {
+                            <span style="font-size:0.78rem;color:#94A3B8;font-style:italic;">Protected</span>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private List<User>? users;
+    private string searchTerm = "";
+    private string roleFilterStr = "";
+    private UserRole? roleFilter => string.IsNullOrEmpty(roleFilterStr) ? null
+        : Enum.TryParse<UserRole>(roleFilterStr, out var r) ? r : (UserRole?)null;
+
+    protected override async Task OnInitializedAsync() => await LoadUsers();
+
+    private async Task LoadUsers() =>
+        users = await AdminService.GetAllUsersAsync(searchTerm, roleFilter);
+
+    private async Task ToggleBan(int id)
+    {
+        await AdminService.ToggleUserBanAsync(id);
+        await LoadUsers();
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        await AdminService.DeleteUserAsync(id);
+        await LoadUsers();
+    }
+}

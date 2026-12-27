@@ -1,0 +1,502 @@
+@page "/profile"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.JSInterop
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject EnrollmentService EnrollmentService
+@inject CertificateService CertificateService
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+
+<style>
+    @@keyframes fadeUp {
+        from { opacity:0; transform:translateY(20px); }
+        to   { opacity:1; transform:translateY(0); }
+    }
+    .profile-fade { animation: fadeUp 0.5s ease both; }
+    .stat-card:hover { transform:translateY(-4px); box-shadow:0 12px 32px rgba(99,102,241,0.18) !important; }
+    .stat-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .tab-btn { transition: all 0.2s ease; cursor:pointer; border:none; background:transparent; font-family:inherit; }
+    .tab-btn:hover { color:#6366F1 !important; }
+    .profile-input:focus { border-color:#6366F1 !important; box-shadow:0 0 0 3px rgba(99,102,241,0.12); outline:none; }
+    .save-btn:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 6px 20px rgba(99,102,241,0.4); }
+    .save-btn { transition: all 0.2s ease; }
+    .avatar-ring { box-shadow: 0 0 0 4px white, 0 0 0 7px #6366F1; }
+</style>
+
+@if (user == null)
+{
+    <div style="display:flex;align-items:center;justify-content:center;height:60vh;">
+        <div style="text-align:center;color:#94A3B8;">
+            <div style="font-size:2.5rem;margin-bottom:1rem;">⏳</div>
+            <p style="font-size:1rem;">Loading your profile…</p>
+        </div>
+    </div>
+}
+else
+{
+    <!-- ══════════════════════════════════════════════
+         HERO BANNER
+    ═══════════════════════════════════════════════ -->
+    <div style="background:linear-gradient(135deg,#4F46E5 0%,#7C3AED 50%,#EC4899 100%);
+                padding:3rem 2rem 5rem; position:relative; overflow:hidden;">
+        <!-- Decorative blobs -->
+        <div style="position:absolute;top:-60px;right:-60px;width:250px;height:250px;
+                    border-radius:50%;background:rgba(255,255,255,0.07);"></div>
+        <div style="position:absolute;bottom:-80px;left:10%;width:300px;height:300px;
+                    border-radius:50%;background:rgba(255,255,255,0.05);"></div>
+
+        <div style="max-width:900px;margin:0 auto;position:relative;z-index:1;
+                    display:flex;align-items:center;gap:2rem;flex-wrap:wrap;">
+            <!-- Avatar -->
+            <div style="position:relative;flex-shrink:0;">
+                @if (!string.IsNullOrEmpty(previewAvatarUrl))
+                {
+                    <img src="@previewAvatarUrl" alt="avatar"
+                         class="avatar-ring"
+                         style="width:110px;height:110px;border-radius:50%;object-fit:cover;" />
+                }
+                else
+                {
+                    <div class="avatar-ring"
+                         style="width:110px;height:110px;border-radius:50%;
+                                background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);
+                                display:flex;align-items:center;justify-content:center;
+                                font-size:2.75rem;color:white;font-weight:800;">
+                        @(user.Name?.Length > 0 ? user.Name[0].ToString().ToUpper() : "?")
+                    </div>
+                }
+                <!-- Online indicator dot -->
+                <div style="position:absolute;bottom:6px;right:6px;width:18px;height:18px;
+                            border-radius:50%;background:#10B981;border:3px solid white;"></div>
+            </div>
+
+            <!-- Name / email / role -->
+            <div style="color:white;">
+                <h1 style="margin:0 0 0.3rem;font-size:2rem;font-weight:800;letter-spacing:-0.02em;">
+                    @user.Name
+                </h1>
+                <p style="margin:0 0 0.6rem;opacity:0.8;font-size:0.95rem;">@user.Email</p>
+                <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+                    <span style="background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);
+                                 padding:0.25rem 0.9rem;border-radius:999px;font-size:0.8rem;
+                                 font-weight:700;letter-spacing:0.04em;">
+                        @user.Role.ToString().ToUpper()
+                    </span>
+                    <span style="opacity:0.7;font-size:0.8rem;">
+                        📅 Member since @user.CreatedAt.ToString("MMM yyyy")
+                    </span>
+                </div>
+                @if (!string.IsNullOrEmpty(user.Bio))
+                {
+                    <p style="margin:0.75rem 0 0;opacity:0.85;font-size:0.9rem;
+                              max-width:480px;line-height:1.5;font-style:italic;">
+                        "@user.Bio"
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         STATS CARDS (overlap the hero)
+    ═══════════════════════════════════════════════ -->
+    <div style="max-width:900px;margin:-2.5rem auto 2rem;padding:0 1.5rem;position:relative;z-index:2;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;"
+             class="profile-fade">
+            @foreach (var s in stats)
+            {
+                <div class="stat-card"
+                     style="background:white;border-radius:16px;padding:1.4rem 1.25rem;
+                            box-shadow:0 4px 16px rgba(0,0,0,0.08);text-align:center;
+                            border:1px solid #F1F5F9;">
+                    <div style="font-size:1.9rem;margin-bottom:0.3rem;">@s.Icon</div>
+                    <div style="font-size:1.75rem;font-weight:800;
+                                background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                -webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+                        @s.Value
+                    </div>
+                    <div style="font-size:0.75rem;color:#94A3B8;font-weight:600;
+                                text-transform:uppercase;letter-spacing:0.05em;margin-top:0.2rem;">
+                        @s.Label
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         TAB BAR
+    ═══════════════════════════════════════════════ -->
+    <div style="max-width:900px;margin:0 auto;padding:0 1.5rem;">
+        <div style="display:flex;gap:0.25rem;background:#F1F5F9;border-radius:12px;
+                    padding:0.35rem;margin-bottom:1.75rem;width:fit-content;">
+            @foreach (var t in new[]{ "Profile","Security","Certificates" })
+            {
+                <button class="tab-btn"
+                        @onclick='() => activeTab = t'
+                        style="padding:0.5rem 1.25rem;border-radius:9px;font-size:0.875rem;font-weight:600;
+                               background:@(activeTab==t?"white":"transparent");
+                               color:@(activeTab==t?"#6366F1":"#64748B");
+                               box-shadow:@(activeTab==t?"0 1px 6px rgba(0,0,0,0.1)":"none");">
+                    @(t=="Profile"?"👤 Profile":t=="Security"?"🔒 Security":"🏆 Certificates")
+                </button>
+            }
+        </div>
+
+        <!-- ─── TAB: Profile ─── -->
+        @if (activeTab == "Profile")
+        {
+            <div class="profile-fade"
+                 style="background:white;border-radius:20px;padding:2.25rem;
+                        box-shadow:0 4px 20px rgba(0,0,0,0.06);border:1px solid #F1F5F9;
+                        margin-bottom:2rem;">
+
+                <h2 style="margin:0 0 1.75rem;font-size:1.15rem;font-weight:700;color:#1E293B;
+                           display:flex;align-items:center;gap:0.5rem;">
+                    ✏️ Edit Profile
+                </h2>
+
+                <!-- Avatar upload -->
+                <div style="margin-bottom:1.5rem;">
+                    <label style="display:block;font-size:0.83rem;font-weight:700;
+                                  color:#475569;margin-bottom:0.5rem;text-transform:uppercase;
+                                  letter-spacing:0.04em;">Profile Picture</label>
+                    <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+                        <input id="avatar-file-input" type="file" accept="image/*"
+                               style="flex:1;min-width:200px;border:1.5px dashed #CBD5E1;
+                                      border-radius:12px;padding:0.55rem 0.85rem;
+                                      font-size:0.875rem;background:#F8FAFC;cursor:pointer;" />
+                        <button @onclick="UploadAvatar" disabled="@isUploadingAvatar"
+                                style="background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                       color:white;border:none;border-radius:12px;
+                                       padding:0.6rem 1.25rem;font-size:0.875rem;font-weight:700;
+                                       cursor:pointer;opacity:@(isUploadingAvatar?"0.6":"1");
+                                       white-space:nowrap;">
+                            @(isUploadingAvatar ? "⏳ Uploading…" : "⬆ Upload")
+                        </button>
+                    </div>
+                    @if (!string.IsNullOrEmpty(avatarStatus))
+                    { <p style="margin:0.4rem 0 0;font-size:0.8rem;color:#10B981;font-weight:500;">✓ @avatarStatus</p> }
+                    @if (!string.IsNullOrEmpty(avatarError))
+                    { <p style="margin:0.4rem 0 0;font-size:0.8rem;color:#EF4444;">⚠️ @avatarError</p> }
+                </div>
+
+                <!-- Two-column grid for name + email (email read-only) -->
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.25rem;">
+                    <div>
+                        <label style="display:block;font-size:0.83rem;font-weight:700;color:#475569;
+                                      margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.04em;">
+                            Full Name
+                        </label>
+                        <input @bind="editName" class="profile-input"
+                               style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                      padding:0.7rem 1rem;font-size:0.9rem;box-sizing:border-box;
+                                      transition:border-color 0.2s,box-shadow 0.2s;" />
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:0.83rem;font-weight:700;color:#475569;
+                                      margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.04em;">
+                            Email Address
+                        </label>
+                        <input value="@user.Email" disabled
+                               style="width:100%;border:1.5px solid #F1F5F9;border-radius:12px;
+                                      padding:0.7rem 1rem;font-size:0.9rem;box-sizing:border-box;
+                                      background:#F8FAFC;color:#94A3B8;cursor:not-allowed;" />
+                    </div>
+                </div>
+
+                <!-- Bio -->
+                <div style="margin-bottom:1.75rem;">
+                    <label style="display:block;font-size:0.83rem;font-weight:700;color:#475569;
+                                  margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.04em;">
+                        About Me
+                    </label>
+                    <textarea @bind="editBio" rows="4"
+                              class="profile-input"
+                              placeholder="Write a short bio so other learners know who you are…"
+                              style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                     padding:0.7rem 1rem;font-size:0.9rem;font-family:inherit;
+                                     resize:vertical;box-sizing:border-box;
+                                     transition:border-color 0.2s,box-shadow 0.2s;"></textarea>
+                    <p style="margin:0.35rem 0 0;font-size:0.78rem;color:#94A3B8;">
+                        @((editBio ?? "").Length) / 300 characters
+                    </p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(profileSuccess))
+                { <div style="background:#D1FAE5;color:#065F46;border-radius:12px;padding:0.85rem 1.1rem;font-size:0.875rem;margin-bottom:1rem;font-weight:500;">✓ @profileSuccess</div> }
+                @if (!string.IsNullOrEmpty(profileError))
+                { <div style="background:#FEE2E2;color:#991B1B;border-radius:12px;padding:0.85rem 1.1rem;font-size:0.875rem;margin-bottom:1rem;font-weight:500;">⚠️ @profileError</div> }
+
+                <button @onclick="SaveProfile" disabled="@isSavingProfile" class="save-btn"
+                        style="background:linear-gradient(135deg,#6366F1,#8B5CF6);color:white;
+                               border:none;border-radius:12px;padding:0.75rem 2rem;
+                               font-size:0.95rem;font-weight:700;cursor:pointer;
+                               opacity:@(isSavingProfile?"0.6":"1");">
+                    @(isSavingProfile ? "⏳ Saving…" : "💾 Save Changes")
+                </button>
+            </div>
+        }
+
+        <!-- ─── TAB: Security ─── -->
+        @if (activeTab == "Security")
+        {
+            <div class="profile-fade"
+                 style="background:white;border-radius:20px;padding:2.25rem;
+                        box-shadow:0 4px 20px rgba(0,0,0,0.06);border:1px solid #F1F5F9;
+                        margin-bottom:2rem;">
+
+                <h2 style="margin:0 0 0.5rem;font-size:1.15rem;font-weight:700;color:#1E293B;">
+                    🔒 Change Password
+                </h2>
+                <p style="margin:0 0 1.75rem;color:#94A3B8;font-size:0.875rem;">
+                    Choose a strong password to keep your account secure.
+                </p>
+
+                <!-- Password strength tip banner -->
+                <div style="background:linear-gradient(135deg,rgba(99,102,241,0.08),rgba(139,92,246,0.08));
+                            border:1px solid rgba(99,102,241,0.2);border-radius:12px;
+                            padding:0.9rem 1.1rem;margin-bottom:1.75rem;font-size:0.85rem;color:#4338CA;">
+                    💡 <strong>Tip:</strong> Use a mix of letters, numbers, and symbols for a stronger password.
+                </div>
+
+                @foreach (var f in new[]{
+                    ("Current Password", "oldPassword", true),
+                    ("New Password",     "newPassword", true),
+                    ("Confirm New Password","confirmPassword", true)
+                })
+                {
+                    <div style="margin-bottom:1.25rem;">
+                        <label style="display:block;font-size:0.83rem;font-weight:700;color:#475569;
+                                      margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.04em;">
+                            @f.Item1
+                        </label>
+                        @if (f.Item2 == "oldPassword")
+                        {
+                            <input @bind="oldPassword" type="password" class="profile-input"
+                                   style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                          padding:0.7rem 1rem;font-size:0.9rem;box-sizing:border-box;
+                                          transition:border-color 0.2s,box-shadow 0.2s;" />
+                        }
+                        else if (f.Item2 == "newPassword")
+                        {
+                            <input @bind="newPassword" type="password" class="profile-input"
+                                   style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                          padding:0.7rem 1rem;font-size:0.9rem;box-sizing:border-box;
+                                          transition:border-color 0.2s,box-shadow 0.2s;" />
+                        }
+                        else
+                        {
+                            <input @bind="confirmPassword" type="password" class="profile-input"
+                                   style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                          padding:0.7rem 1rem;font-size:0.9rem;box-sizing:border-box;
+                                          transition:border-color 0.2s,box-shadow 0.2s;" />
+                        }
+                    </div>
+                }
+
+                <!-- Password match indicator -->
+                @if (!string.IsNullOrEmpty(newPassword) && !string.IsNullOrEmpty(confirmPassword))
+                {
+                    @if (newPassword == confirmPassword)
+                    { <p style="color:#10B981;font-size:0.82rem;font-weight:600;margin:0 0 1rem;">✓ Passwords match</p> }
+                    else
+                    { <p style="color:#EF4444;font-size:0.82rem;font-weight:600;margin:0 0 1rem;">✗ Passwords do not match</p> }
+                }
+
+                @if (!string.IsNullOrEmpty(passwordSuccess))
+                { <div style="background:#D1FAE5;color:#065F46;border-radius:12px;padding:0.85rem 1.1rem;font-size:0.875rem;margin-bottom:1rem;font-weight:500;">✓ @passwordSuccess</div> }
+                @if (!string.IsNullOrEmpty(passwordError))
+                { <div style="background:#FEE2E2;color:#991B1B;border-radius:12px;padding:0.85rem 1.1rem;font-size:0.875rem;margin-bottom:1rem;font-weight:500;">⚠️ @passwordError</div> }
+
+                <button @onclick="SavePassword" disabled="@isSavingPassword" class="save-btn"
+                        style="background:linear-gradient(135deg,#0F172A,#334155);color:white;
+                               border:none;border-radius:12px;padding:0.75rem 2rem;
+                               font-size:0.95rem;font-weight:700;cursor:pointer;
+                               opacity:@(isSavingPassword?"0.6":"1");">
+                    @(isSavingPassword ? "⏳ Updating…" : "🔐 Update Password")
+                </button>
+            </div>
+        }
+
+        <!-- ─── TAB: Certificates ─── -->
+        @if (activeTab == "Certificates")
+        {
+            <div class="profile-fade" style="margin-bottom:2rem;">
+                @if (!certificates.Any())
+                {
+                    <div style="background:white;border-radius:20px;padding:4rem 2rem;text-align:center;
+                                box-shadow:0 4px 20px rgba(0,0,0,0.06);border:1px solid #F1F5F9;">
+                        <div style="font-size:4rem;margin-bottom:1rem;">🏆</div>
+                        <h3 style="margin:0 0 0.5rem;color:#1E293B;">No certificates yet</h3>
+                        <p style="color:#94A3B8;font-size:0.9rem;margin:0;">
+                            Complete a course to earn your first certificate!
+                        </p>
+                        <a href="/courses"
+                           style="display:inline-block;margin-top:1.5rem;
+                                  background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                  color:white;text-decoration:none;border-radius:12px;
+                                  padding:0.75rem 2rem;font-weight:700;font-size:0.9rem;">
+                            Browse Courses
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.25rem;">
+                        @foreach (var cert in certificates)
+                        {
+                            <div style="background:white;border-radius:20px;padding:1.75rem;
+                                        box-shadow:0 4px 20px rgba(0,0,0,0.06);border:1px solid #F1F5F9;
+                                        position:relative;overflow:hidden;">
+                                <!-- Gold accent top bar -->
+                                <div style="position:absolute;top:0;left:0;right:0;height:4px;
+                                            background:linear-gradient(90deg,#F59E0B,#FBBF24,#F59E0B);"></div>
+
+                                <div style="font-size:2.5rem;margin-bottom:0.75rem;">🎓</div>
+                                <h3 style="margin:0 0 0.4rem;font-size:1rem;font-weight:700;color:#1E293B;
+                                           line-height:1.4;">@cert.Course?.Title</h3>
+                                <p style="margin:0 0 1rem;font-size:0.8rem;color:#94A3B8;">
+                                    by @cert.Course?.Instructor?.Name
+                                </p>
+                                <div style="display:flex;justify-content:space-between;align-items:center;">
+                                    <span style="font-size:0.78rem;color:#64748B;">
+                                        📅 @cert.IssuedAt.ToString("MMM dd, yyyy")
+                                    </span>
+                                    <a href="/certificate/@cert.CertUniqueId"
+                                       style="background:linear-gradient(135deg,#F59E0B,#FBBF24);
+                                              color:white;text-decoration:none;border-radius:8px;
+                                              padding:0.35rem 0.85rem;font-size:0.78rem;font-weight:700;">
+                                        View →
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private User? user;
+    private string activeTab = "Profile";
+
+    // Stats
+    private record StatItem(string Icon, string Value, string Label);
+    private List<StatItem> stats = new();
+    private List<Certificate> certificates = new();
+
+    // Profile state
+    private string editName = "", editBio = "", previewAvatarUrl = "";
+    private string avatarStatus = "", avatarError = "", profileSuccess = "", profileError = "";
+    private bool isUploadingAvatar, isSavingProfile;
+
+    // Password state
+    private string oldPassword = "", newPassword = "", confirmPassword = "";
+    private string passwordSuccess = "", passwordError = "";
+    private bool isSavingPassword;
+
+    private IJSObjectReference? fileUploadModule;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authService = (AuthService)AuthStateProvider;
+        user = await authService.GetCurrentUserAsync();
+        if (user == null) return;
+
+        editName         = user.Name      ?? "";
+        editBio          = user.Bio       ?? "";
+        previewAvatarUrl = user.AvatarUrl ?? "";
+
+        var enrolledCourses = await EnrollmentService.GetUserEnrollmentsAsync(user.Id);
+        certificates        = await CertificateService.GetUserCertificatesAsync(user.Id);
+
+        // Calculate completion rate
+        int completed = 0, total = 0;
+        foreach (var c in enrolledCourses)
+        {
+            var lessons = c.Sections?.SelectMany(s => s.Lessons).ToList() ?? new();
+            total     += lessons.Count;
+        }
+
+        stats = new List<StatItem>
+        {
+            new("📚", enrolledCourses.Count.ToString(),  "Enrolled"),
+            new("🏆", certificates.Count.ToString(),     "Certificates"),
+            new("🔥", user.Role == UserRole.Instructor
+                        ? "Instructor" : "Learner",      "Role"),
+            new("📅", user.CreatedAt.ToString("MMM yy"), "Joined"),
+        };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && fileUploadModule == null)
+        {
+            try { fileUploadModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/fileUpload.js"); }
+            catch { }
+        }
+    }
+
+    private async Task UploadAvatar()
+    {
+        avatarError = ""; avatarStatus = ""; isUploadingAvatar = true; StateHasChanged();
+        try
+        {
+            fileUploadModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/fileUpload.js");
+            var url = await fileUploadModule.InvokeAsync<string>("uploadFileById", "avatar-file-input", "avatars");
+            if (!string.IsNullOrEmpty(url)) { previewAvatarUrl = url; avatarStatus = "Avatar uploaded! Click Save Changes to apply."; }
+            else avatarError = "No file selected.";
+        }
+        catch (Exception ex) { avatarError = "Upload failed: " + ex.Message; }
+        finally { isUploadingAvatar = false; StateHasChanged(); }
+    }
+
+    private async Task SaveProfile()
+    {
+        if (user == null) return;
+        profileError = ""; profileSuccess = "";
+        if (string.IsNullOrWhiteSpace(editName)) { profileError = "Name cannot be empty."; return; }
+        isSavingProfile = true; StateHasChanged();
+        try
+        {
+            var ok = await ((AuthService)AuthStateProvider)
+                .UpdateProfileAsync(user.Id, editName.Trim(), editBio.Trim(), previewAvatarUrl);
+            if (ok) { user.Name = editName.Trim(); user.Bio = editBio.Trim(); user.AvatarUrl = previewAvatarUrl; avatarStatus = ""; profileSuccess = "Profile updated successfully!"; }
+            else profileError = "Could not update profile.";
+        }
+        catch (Exception ex) { profileError = $"Error: {ex.Message}"; }
+        finally { isSavingProfile = false; }
+    }
+
+    private async Task SavePassword()
+    {
+        passwordError = ""; passwordSuccess = "";
+        if (string.IsNullOrWhiteSpace(oldPassword) || string.IsNullOrWhiteSpace(newPassword) || string.IsNullOrWhiteSpace(confirmPassword))
+        { passwordError = "All fields are required."; return; }
+        if (newPassword != confirmPassword) { passwordError = "New passwords do not match."; return; }
+        if (newPassword.Length < 4) { passwordError = "Password must be at least 4 characters."; return; }
+        isSavingPassword = true; StateHasChanged();
+        try
+        {
+            var ok = await ((AuthService)AuthStateProvider).ChangePasswordAsync(user!.Id, oldPassword, newPassword);
+            if (ok) { passwordSuccess = "Password changed successfully!"; oldPassword = newPassword = confirmPassword = ""; }
+            else passwordError = "Current password is incorrect.";
+        }
+        catch (Exception ex) { passwordError = $"Error: {ex.Message}"; }
+        finally { isSavingPassword = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (fileUploadModule != null)
+            try { await fileUploadModule.DisposeAsync(); } catch { }
+    }
+}

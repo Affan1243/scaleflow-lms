@@ -1,0 +1,307 @@
+@page "/instructor/courses/{CourseId:int}/curriculum"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Instructor")]
+@inject CourseService CourseService
+@rendermode InteractiveServer
+@inject FileUploadService FileService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="page-container" style="max-width: 800px; margin: 0 auto; padding-top: 2rem;">
+    @if (course == null)
+    {
+        <p>Loading curriculum...</p>
+    }
+    else
+    {
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <h2>Curriculum: @course.Title</h2>
+            <div style="display: flex; gap: 0.5rem;">
+                @if (course.Status == CourseStatus.Draft)
+                {
+                    <button class="btn-primary" style="background: #10B981; width: auto; margin: 0;" @onclick="PublishCourse">Publish Course</button>
+                }
+                <a href="/instructor/dashboard" class="btn-primary" style="width: auto; margin: 0; background: #64748B; text-decoration: none; text-align: center;">Back to Dashboard</a>
+            </div>
+        </div>
+
+        @if (course.Status == CourseStatus.Published)
+        {
+            <div style="background-color: #D1FAE5; color: #065F46; padding: 1rem; border-radius: 6px; margin-bottom: 1.25rem; font-size: 0.875rem; border: 1px solid #A7F3D0;">
+                <strong>Status: Published & Live.</strong> This course is currently active and students can enroll.
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(statusMessage))
+        {
+            <div style="background-color: #D1FAE5; color: #065F46; padding: 0.75rem; border-radius: 6px; margin-bottom: 1.25rem; font-size: 0.875rem; text-align: center;">
+                @statusMessage
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="error-alert">@errorMessage</div>
+        }
+
+        @if (!course.Sections.Any())
+        {
+            <div style="text-align: center; color: #6B7280; padding: 2rem; background-color: #F3F4F6; border-radius: 8px; margin-bottom: 1.5rem;">
+                <p style="font-size: 1.125rem; margin-bottom: 0.5rem;">No sections yet!</p>
+                <p style="font-size: 0.875rem;">Start by adding a section below, then add lessons to it.</p>
+            </div>
+        }
+
+        @foreach (var courseSection in course.Sections.OrderBy(s => s.OrderIndex))
+        {
+            <div class="auth-card" style="margin-bottom: 1.5rem; max-width: 100%;">
+                <h3 style="margin-top: 0; border-bottom: 1px solid #E5E7EB; padding-bottom: 0.5rem;">Section: @courseSection.Title</h3>
+                
+                <div style="padding: 1rem 0;">
+                    @if (!courseSection.Lessons.Any())
+                    {
+                        <p style="color: #6B7280; font-size: 0.875rem; font-style: italic;">No lessons in this section yet.</p>
+                    }
+                    @foreach (var lesson in courseSection.Lessons.OrderBy(l => l.OrderIndex))
+                    {
+                        <div style="background: #F9FAFB; padding: 0.75rem; border: 1px solid #E5E7EB; border-radius: 6px; margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
+                            <span>📄 @lesson.Title</span>
+                            <span style="color: #6B7280; font-size: 0.875rem;">@(lesson.DurationSecs / 60) mins</span>
+                        </div>
+                    }
+                </div>
+
+                <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed #E5E7EB;">
+                    <h4 style="font-size: 0.875rem; margin-top: 0;">+ Add Lesson to @courseSection.Title</h4>
+                    <input @bind="newLessonTitle" placeholder="Lesson Title" class="form-input" style="margin-bottom: 0.5rem;" />
+                    <textarea @bind="newLessonContent" placeholder="Text Content (lesson notes, description...)" class="form-input" rows="3" style="margin-bottom: 0.5rem;"></textarea>
+                    <label style="font-size: 0.75rem; color: #6B7280;">Video Upload (.mp4) — optional:</label>
+                    <input id="video-upload-@courseSection.Id" type="file" class="form-input" accept="video/mp4" style="margin-bottom: 0.5rem;" />
+                    
+                    @if (IsSectionUploading(courseSection.Id))
+                    {
+                        <p style="color: #2563EB; font-size: 0.875rem; margin-bottom: 0.5rem;">⏳ Uploading video to server...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(GetSectionUploadedUrl(courseSection.Id)))
+                    {
+                        <p style="color: #10B981; font-size: 0.875rem; margin-bottom: 0.5rem; font-weight: 500;">✓ Video Uploaded: @GetSectionUploadedUrl(courseSection.Id).Split('_').Last()</p>
+                    }
+                    else if (!string.IsNullOrEmpty(GetSectionUploadError(courseSection.Id)))
+                    {
+                        <p style="color: #EF4444; font-size: 0.875rem; margin-bottom: 0.5rem;">❌ @GetSectionUploadError(courseSection.Id)</p>
+                    }
+
+                    <button class="btn-primary" style="width: auto; padding: 0.5rem 1rem;" @onclick="() => SaveLesson(courseSection.Id)" disabled="@(isSaving || IsSectionUploading(courseSection.Id))">
+                        @(isSaving ? "Saving..." : (IsSectionUploading(courseSection.Id) ? "Uploading Video..." : "Save Lesson"))
+                    </button>
+                </div>
+            </div>
+        }
+
+        <div class="auth-card" style="max-width: 100%; border: 2px dashed #9CA3AF; background: transparent;">
+            <h3>+ Add New Section</h3>
+            <input @bind="newSectionTitle" placeholder="Section Title (e.g., Introduction)" class="form-input" style="margin-bottom: 1rem;" />
+            <button class="btn-primary" style="width: auto;" @onclick="SaveSection">Add Section</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int CourseId { get; set; }
+
+    private Course? course;
+    private string newSectionTitle = "";
+    private string newLessonTitle = "";
+    private string newLessonContent = "";
+    private bool isSaving = false;
+    private string statusMessage = "";
+    private string errorMessage = "";
+
+    private Dictionary<int, string> uploadedVideoUrls = new();
+    private Dictionary<int, bool> isUploadingVideo = new();
+    private Dictionary<int, string> videoUploadErrors = new();
+    private DotNetObjectReference<Curriculum>? objRef;
+    private IJSObjectReference? module;
+
+    private bool IsSectionUploading(int sectionId) => isUploadingVideo.TryGetValue(sectionId, out var val) && val;
+    private string GetSectionUploadedUrl(int sectionId) => uploadedVideoUrls.TryGetValue(sectionId, out var val) ? val : "";
+    private string GetSectionUploadError(int sectionId) => videoUploadErrors.TryGetValue(sectionId, out var val) ? val : "";
+
+    protected override void OnInitialized()
+    {
+        objRef = DotNetObjectReference.Create(this);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourse();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (course?.Sections != null)
+        {
+            try
+            {
+                if (module == null)
+                {
+                    module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/fileUpload.js");
+                }
+                foreach (var section in course.Sections)
+                {
+                    await module.InvokeVoidAsync("initFileUpload", $"video-upload-{section.Id}", objRef, "videos", section.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Curriculum] JS init error: {ex.Message}");
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnUploadStarted(int? sectionId)
+    {
+        if (sectionId.HasValue)
+        {
+            await InvokeAsync(() =>
+            {
+                isUploadingVideo[sectionId.Value] = true;
+                videoUploadErrors.Remove(sectionId.Value);
+                StateHasChanged();
+            });
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnUploaded(int? sectionId, string url)
+    {
+        if (sectionId.HasValue)
+        {
+            await InvokeAsync(() =>
+            {
+                uploadedVideoUrls[sectionId.Value] = url;
+                isUploadingVideo[sectionId.Value] = false;
+                StateHasChanged();
+            });
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnUploadFailed(int? sectionId, string error)
+    {
+        if (sectionId.HasValue)
+        {
+            await InvokeAsync(() =>
+            {
+                videoUploadErrors[sectionId.Value] = error;
+                isUploadingVideo[sectionId.Value] = false;
+                StateHasChanged();
+            });
+        }
+    }
+
+    private async Task LoadCourse()
+    {
+        course = await CourseService.GetCourseByIdAsync(CourseId);
+    }
+
+    private async Task SaveSection()
+    {
+        if (!string.IsNullOrWhiteSpace(newSectionTitle))
+        {
+            try
+            {
+                var nextIndex = (course?.Sections?.Count > 0) ? course.Sections.Max(s => s.OrderIndex) + 1 : 1;
+                await CourseService.AddSectionAsync(new Section { CourseId = CourseId, Title = newSectionTitle, OrderIndex = nextIndex });
+                newSectionTitle = "";
+                statusMessage = "Section added successfully!";
+                errorMessage = "";
+                await LoadCourse();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Failed to add section: {ex.Message}";
+            }
+        }
+    }
+
+    private async Task SaveLesson(int sectionId)
+    {
+        if (string.IsNullOrWhiteSpace(newLessonTitle))
+        {
+            errorMessage = "Please enter a lesson title.";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = "";
+        statusMessage = "";
+
+        try
+        {
+            var videoUrl = GetSectionUploadedUrl(sectionId);
+
+            var section = course!.Sections.First(s => s.Id == sectionId);
+            var nextIndex = section.Lessons.Count > 0 ? section.Lessons.Max(l => l.OrderIndex) + 1 : 1;
+
+            var lesson = new Lesson
+            {
+                SectionId = sectionId,
+                Title = newLessonTitle,
+                Content = string.IsNullOrEmpty(newLessonContent) ? "No content provided." : newLessonContent,
+                VideoUrl = videoUrl,
+                OrderIndex = nextIndex,
+                DurationSecs = 600
+            };
+
+            await CourseService.AddLessonAsync(lesson);
+            
+            // Reset form
+            newLessonTitle = "";
+            newLessonContent = "";
+            uploadedVideoUrls.Remove(sectionId); // Clear after saving
+            statusMessage = "Lesson added successfully!";
+            await LoadCourse();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to add lesson: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task PublishCourse()
+    {
+        try
+        {
+            await CourseService.UpdateCourseStatusAsync(CourseId, CourseStatus.Published);
+            statusMessage = "Course published successfully! Students can now enroll.";
+            errorMessage = "";
+            await LoadCourse();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to publish course: {ex.Message}";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        objRef?.Dispose();
+        if (module != null)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch {}
+        }
+    }
+}

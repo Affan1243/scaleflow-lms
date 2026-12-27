@@ -1,0 +1,138 @@
+@page "/courses/{Slug}"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Components.Authorization
+@inject CourseService CourseService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject EnrollmentService EnrollmentService
+@rendermode InteractiveServer
+
+
+<div style="max-width: 1000px; margin: 2rem auto; padding: 0 1rem;">
+    @if (course == null)
+    {
+        <p style="color: #94A3B8;">Loading course details...</p>
+    }
+    else
+    {
+        <div style="background: white; border-radius: 20px; overflow: hidden; border: 1px solid #E2E8F0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 10px 15px -3px rgba(0,0,0,0.05); margin-bottom: 2rem;">
+            <div style="display: flex; gap: 0;">
+                <div style="width: 400px; flex-shrink: 0; position: relative;">
+                    <img src="@(string.IsNullOrEmpty(course.ThumbnailUrl) ? "/images/default-course.jpg" : course.ThumbnailUrl)" style="width: 100%; height: 100%; min-height: 300px; object-fit: cover;" />
+                </div>
+
+                <div style="flex-grow: 1; padding: 2rem 2.5rem; display: flex; flex-direction: column; justify-content: center;">
+                    <span style="background: linear-gradient(135deg, #6366F1, #818CF8); color: white; padding: 0.35rem 1rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block; width: fit-content; margin-bottom: 1rem;">@course.Category</span>
+                    <h1 style="margin: 0 0 0.75rem 0; font-size: 1.85rem; font-weight: 800; color: #1E293B; line-height: 1.2;">@course.Title</h1>
+                    <p style="color: #64748B; font-size: 1rem; margin: 0 0 1.5rem 0; line-height: 1.6;">@course.Description</p>
+
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.75rem;">
+                        <div style="width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #6366F1, #818CF8); display: flex; justify-content: center; align-items: center; font-weight: 700; color: white; font-size: 1rem;">
+                            @course.Instructor.Name.Substring(0,1)
+                        </div>
+                        <div>
+                            <div style="font-weight: 600; color: #1E293B; font-size: 0.95rem;">@course.Instructor.Name</div>
+                            <div style="font-size: 0.75rem; color: #94A3B8;">Instructor</div>
+                        </div>
+                    </div>
+
+                    @if (isEnrolled)
+                    {
+                        <button style="background: linear-gradient(135deg, #10B981, #059669); color: white; border: none; padding: 0.875rem 2rem; border-radius: 12px; font-weight: 700; font-size: 1.05rem; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3); width: fit-content;" @onclick="HandleEnrollClick">
+                            Continue Learning →
+                        </button>
+                    }
+                    else
+                    {
+                        <button style="background: linear-gradient(135deg, #6366F1, #818CF8); color: white; border: none; padding: 0.875rem 2rem; border-radius: 12px; font-weight: 700; font-size: 1.05rem; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3); width: fit-content;" @onclick="HandleEnrollClick">
+                            Enroll Now — Free
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <h2 style="font-size: 1.5rem; font-weight: 700; color: #1E293B; margin-bottom: 1.25rem;">Course Curriculum</h2>
+
+            @foreach (var courseSection in course.Sections.OrderBy(s => s.OrderIndex))
+            {
+                <div style="background: white; border-radius: 16px; border: 1px solid #E2E8F0; margin-bottom: 1rem; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+                    <div style="padding: 1.25rem 1.5rem; background: linear-gradient(135deg, #F8FAFC, #F1F5F9); border-bottom: 1px solid #E2E8F0;">
+                        <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: #1E293B;">@courseSection.Title</h3>
+                    </div>
+
+                    @if (!courseSection.Lessons.Any())
+                    {
+                        <p style="color: #94A3B8; font-size: 0.875rem; padding: 1rem 1.5rem; margin: 0;">No lessons added yet.</p>
+                    }
+
+                    @{int lessonIndex = 0;}
+                    @foreach (var lesson in courseSection.Lessons.OrderBy(l => l.OrderIndex))
+                    {
+                        lessonIndex++;
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.875rem 1.5rem; border-bottom: 1px solid #F1F5F9; transition: background-color 0.15s ease;" onmouseover="this.style.backgroundColor='#F8FAFC'" onmouseout="this.style.backgroundColor='transparent'">
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <span style="width: 28px; height: 28px; border-radius: 8px; background: #F1F5F9; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; color: #64748B;">@lessonIndex</span>
+                                <span style="color: #1E293B; font-weight: 500; font-size: 0.95rem;">@lesson.Title</span>
+                            </div>
+                            <span style="color: #94A3B8; font-size: 0.8rem; font-weight: 500;">@(lesson.DurationSecs / 60) min</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Slug { get; set; }
+
+    private Course course;
+    private bool isEnrolled = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        course = await CourseService.GetCourseBySlugAsync(Slug);
+        
+        if (course == null)
+        {
+            NavigationManager.NavigateTo("/courses");
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated ?? false)
+        {
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int userId))
+            {
+                var enrollments = await EnrollmentService.GetUserEnrollmentsAsync(userId);
+                isEnrolled = enrollments.Any(c => c.Id == course.Id);
+            }
+        }
+    }
+
+    private async Task HandleEnrollClick()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        
+        if (authState.User.Identity?.IsAuthenticated ?? false)
+        {
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int userId))
+            {
+                await EnrollmentService.EnrollUserAsync(userId, course.Id);
+                isEnrolled = true;
+            }
+
+            NavigationManager.NavigateTo($"/courses/{course.Slug}/learn");
+        }
+        else
+        {
+            NavigationManager.NavigateTo("/auth/login");
+        }
+    }
+}

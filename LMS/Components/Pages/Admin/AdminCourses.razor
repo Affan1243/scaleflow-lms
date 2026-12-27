@@ -1,0 +1,436 @@
+@page "/admin/courses"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject AdminService AdminService
+@inject CourseService CourseService
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+
+<style>
+    @@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .ac-fade{animation:fadeUp 0.5s ease both}
+    .course-row{transition:background 0.15s}
+    .course-row:hover{background:#F8FAFC!important}
+    .tab-btn{transition:all 0.2s ease;cursor:pointer;border:none;background:transparent;font-family:inherit}
+    .act-btn{transition:all 0.15s ease;cursor:pointer;border:none;font-family:inherit;
+             font-size:0.78rem;font-weight:700;border-radius:8px;padding:0.35rem 0.85rem;white-space:nowrap}
+    .act-btn:hover{transform:translateY(-1px)}
+    .reject-input:focus{border-color:#EF4444!important;box-shadow:0 0 0 3px rgba(239,68,68,0.12);outline:none}
+    .reject-input{transition:border-color 0.2s,box-shadow 0.2s}
+</style>
+
+<!-- Header -->
+<div style="background:linear-gradient(135deg,#1E1B4B 0%,#312E81 50%,#4C1D95 100%);
+            padding:2.5rem 2rem 4.5rem;position:relative;overflow:hidden;">
+    <div style="position:absolute;top:-80px;right:-80px;width:350px;height:350px;
+                border-radius:50%;background:rgba(139,92,246,0.12);"></div>
+    <div style="max-width:1200px;margin:0 auto;position:relative;z-index:1;" class="ac-fade">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
+            <div>
+                <a href="/admin/dashboard"
+                   style="display:inline-flex;align-items:center;gap:0.4rem;
+                          color:rgba(167,139,250,0.8);text-decoration:none;font-size:0.82rem;
+                          font-weight:600;margin-bottom:0.75rem;">
+                    ← Admin Dashboard
+                </a>
+                <h1 style="margin:0 0 0.4rem;font-size:2rem;font-weight:800;color:white;letter-spacing:-0.02em;">
+                    Course Moderation
+                </h1>
+                <p style="margin:0;color:rgba(196,181,253,0.8);font-size:0.9rem;">
+                    Review, approve, or reject instructor course submissions
+                </p>
+            </div>
+            @if (allCourses != null)
+            {
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                    @foreach (var s in new[]{
+                        (allCourses.Count.ToString(), "Total"),
+                        (allCourses.Count(c=>c.Status==CourseStatus.PendingReview).ToString(), "Pending ⏳"),
+                        (allCourses.Count(c=>c.Status==CourseStatus.Published).ToString(), "Published"),
+                        (allCourses.Count(c=>c.Status==CourseStatus.Draft).ToString(), "Rejected/Draft"),
+                    })
+                    {
+                        <div style="background:rgba(255,255,255,0.08);backdrop-filter:blur(10px);
+                                    border:1px solid rgba(255,255,255,0.12);border-radius:12px;
+                                    padding:0.6rem 1.1rem;text-align:center;">
+                            <div style="font-size:1.35rem;font-weight:800;color:white;">@s.Item1</div>
+                            <div style="font-size:0.72rem;color:rgba(255,255,255,0.6);font-weight:600;
+                                        text-transform:uppercase;letter-spacing:0.05em;">@s.Item2</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div style="max-width:1200px;margin:-2.5rem auto 0;padding:0 1.5rem 4rem;position:relative;z-index:2;">
+
+    <!-- Status message -->
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="ac-fade"
+             style="background:#D1FAE5;color:#065F46;border-radius:12px;
+                    padding:0.9rem 1.25rem;font-size:0.875rem;font-weight:600;
+                    margin-bottom:1.25rem;display:flex;align-items:center;gap:0.5rem;">
+            ✓ @statusMessage
+        </div>
+    }
+
+    <!-- Tab bar -->
+    <div class="ac-fade"
+         style="display:flex;gap:0.25rem;background:#F1F5F9;border-radius:12px;
+                padding:0.35rem;margin-bottom:1.5rem;width:fit-content;">
+        @foreach (var t in new[]{ "pending", "all" })
+        {
+            var label = t == "pending"
+                ? $"⏳ Pending Review ({pendingCourses?.Count ?? 0})"
+                : $"📚 All Courses ({allCourses?.Count ?? 0})";
+            <button class="tab-btn"
+                    @onclick="() => activeTab = t"
+                    style="padding:0.5rem 1.25rem;border-radius:9px;font-size:0.875rem;font-weight:600;
+                           background:@(activeTab==t?"white":"transparent");
+                           color:@(activeTab==t?"#6366F1":"#64748B");
+                           box-shadow:@(activeTab==t?"0 1px 6px rgba(0,0,0,0.1)":"none");">
+                @label
+            </button>
+        }
+    </div>
+
+    <!-- ═══════════════════════════════
+         PENDING REVIEW TAB
+    ═══════════════════════════════ -->
+    @if (activeTab == "pending")
+    {
+        @if (pendingCourses == null)
+        {
+            <div style="background:white;border-radius:20px;padding:4rem;text-align:center;color:#94A3B8;">
+                Loading pending courses…
+            </div>
+        }
+        else if (!pendingCourses.Any())
+        {
+            <div style="background:white;border-radius:20px;padding:5rem 2rem;text-align:center;
+                        box-shadow:0 4px 20px rgba(0,0,0,0.07);border:1px solid #F1F5F9;">
+                <div style="font-size:4rem;margin-bottom:1rem;">✅</div>
+                <h3 style="margin:0 0 0.5rem;color:#1E293B;font-weight:700;">No pending reviews</h3>
+                <p style="color:#94A3B8;margin:0;">All courses have been reviewed. Great work!</p>
+            </div>
+        }
+        else
+        {
+            <div style="display:flex;flex-direction:column;gap:1.25rem;">
+                @foreach (var course in pendingCourses)
+                {
+                    <div style="background:white;border-radius:20px;padding:1.75rem;
+                                box-shadow:0 4px 20px rgba(0,0,0,0.07);border:1px solid #F1F5F9;
+                                border-left:4px solid #F59E0B;">
+
+                        <div style="display:flex;gap:1.25rem;align-items:flex-start;flex-wrap:wrap;">
+                            <!-- Thumbnail -->
+                            @if (!string.IsNullOrEmpty(course.ThumbnailUrl))
+                            {
+                                <img src="@course.ThumbnailUrl" alt=""
+                                     style="width:120px;height:78px;object-fit:cover;border-radius:12px;
+                                            flex-shrink:0;border:1px solid #E2E8F0;" />
+                            }
+                            else
+                            {
+                                <div style="width:120px;height:78px;border-radius:12px;flex-shrink:0;
+                                            background:linear-gradient(135deg,#F1F5F9,#E2E8F0);
+                                            display:flex;align-items:center;justify-content:center;font-size:2rem;">
+                                    📚
+                                </div>
+                            }
+
+                            <!-- Info -->
+                            <div style="flex:1;min-width:200px;">
+                                <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem;flex-wrap:wrap;">
+                                    <span style="background:rgba(245,158,11,0.1);color:#D97706;
+                                                 padding:0.2rem 0.7rem;border-radius:999px;
+                                                 font-size:0.72rem;font-weight:700;">
+                                        ⏳ Pending Review
+                                    </span>
+                                    <span style="font-size:0.78rem;color:#94A3B8;">
+                                        @course.Category
+                                    </span>
+                                </div>
+                                <h3 style="margin:0 0 0.3rem;font-size:1.1rem;font-weight:700;color:#1E293B;">
+                                    @course.Title
+                                </h3>
+                                <p style="margin:0 0 0.5rem;font-size:0.85rem;color:#64748B;line-height:1.5;
+                                           display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                                    @course.Description
+                                </p>
+                                <div style="display:flex;gap:1rem;font-size:0.78rem;color:#94A3B8;">
+                                    <span>👨‍🏫 @course.Instructor?.Name</span>
+                                    <span>📂 @course.Sections.Count sections</span>
+                                    <span>🎬 @course.Sections.Sum(s => s.Lessons.Count) lessons</span>
+                                    <span>📅 @course.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Review actions -->
+                        <div style="border-top:1px solid #F1F5F9;margin-top:1.25rem;padding-top:1.25rem;">
+                            @if (rejectingId == course.Id)
+                            {
+                                <!-- Rejection reason input -->
+                                <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                                    <label style="font-size:0.8rem;font-weight:700;color:#EF4444;
+                                                  text-transform:uppercase;letter-spacing:0.05em;">
+                                        Rejection Reason (shown to instructor)
+                                    </label>
+                                    <textarea @bind="rejectReason" rows="2" class="reject-input"
+                                              placeholder="e.g. Lesson videos are missing. Please upload all lesson videos before resubmitting."
+                                              style="width:100%;border:1.5px solid #FECACA;border-radius:12px;
+                                                     padding:0.7rem 1rem;font-size:0.875rem;font-family:inherit;
+                                                     resize:none;box-sizing:border-box;background:#FFF5F5;"></textarea>
+                                    <div style="display:flex;gap:0.75rem;">
+                                        <button class="act-btn"
+                                                @onclick="() => ConfirmReject(course.Id)"
+                                                style="background:rgba(239,68,68,0.1);color:#EF4444;
+                                                       padding:0.6rem 1.5rem;font-size:0.875rem;">
+                                            ✕ Confirm Reject
+                                        </button>
+                                        <button class="act-btn"
+                                                @onclick="CancelReject"
+                                                style="background:#F1F5F9;color:#64748B;
+                                                       padding:0.6rem 1.5rem;font-size:0.875rem;">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                                    <button class="act-btn"
+                                            @onclick="() => ApproveCourse(course.Id)"
+                                            style="background:rgba(16,185,129,0.1);color:#059669;
+                                                   padding:0.6rem 1.5rem;font-size:0.875rem;">
+                                        ✓ Approve & Publish
+                                    </button>
+                                    <button class="act-btn"
+                                            @onclick="() => StartReject(course.Id)"
+                                            style="background:rgba(239,68,68,0.08);color:#EF4444;
+                                                   padding:0.6rem 1.5rem;font-size:0.875rem;">
+                                        ✕ Reject with Reason
+                                    </button>
+                                    <button class="act-btn"
+                                            @onclick="() => DeleteCourse(course.Id)"
+                                            style="background:#F1F5F9;color:#94A3B8;padding:0.6rem 1rem;">
+                                        🗑️ Delete
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    <!-- ═══════════════════════════════
+         ALL COURSES TAB
+    ═══════════════════════════════ -->
+    @if (activeTab == "all")
+    {
+        <div style="background:white;border-radius:20px;
+                    box-shadow:0 4px 20px rgba(0,0,0,0.07);border:1px solid #F1F5F9;overflow:hidden;">
+
+            @if (allCourses == null)
+            {
+                <div style="padding:4rem;text-align:center;color:#94A3B8;">Loading…</div>
+            }
+            else if (!allCourses.Any())
+            {
+                <div style="padding:4rem;text-align:center;color:#94A3B8;">No courses found.</div>
+            }
+            else
+            {
+                <!-- Column headers -->
+                <div style="display:grid;grid-template-columns:2.5fr 1.5fr 0.8fr 1fr 1.5fr;
+                            background:#F8FAFC;border-bottom:2px solid #E2E8F0;
+                            padding:0.75rem 1.5rem;gap:1rem;">
+                    @foreach (var h in new[]{"Course","Instructor","Students","Status","Actions"})
+                    {
+                        <div style="font-size:0.72rem;font-weight:700;color:#64748B;
+                                    text-transform:uppercase;letter-spacing:0.07em;">@h</div>
+                    }
+                </div>
+
+                @foreach (var course in allCourses)
+                {
+                    var isPublished  = course.Status == CourseStatus.Published;
+                    var isPending    = course.Status == CourseStatus.PendingReview;
+                    var statusColor  = isPending ? "#D97706" : isPublished ? "#059669" : "#64748B";
+                    var statusBg     = isPending ? "rgba(245,158,11,0.1)" : isPublished ? "rgba(16,185,129,0.1)" : "rgba(100,116,139,0.1)";
+                    var statusLabel  = isPending ? "Pending" : isPublished ? "Published" : "Draft";
+                    var statusDot    = isPending ? "#F59E0B" : isPublished ? "#10B981" : "#94A3B8";
+
+                    <div class="course-row"
+                         style="display:grid;grid-template-columns:2.5fr 1.5fr 0.8fr 1fr 1.5fr;
+                                padding:1rem 1.5rem;gap:1rem;align-items:center;
+                                border-bottom:1px solid #F1F5F9;">
+
+                        <div style="display:flex;align-items:center;gap:0.85rem;">
+                            @if (!string.IsNullOrEmpty(course.ThumbnailUrl))
+                            {
+                                <img src="@course.ThumbnailUrl" alt=""
+                                     style="width:44px;height:32px;border-radius:6px;object-fit:cover;
+                                            flex-shrink:0;border:1px solid #E2E8F0;" />
+                            }
+                            else
+                            {
+                                <div style="width:44px;height:32px;border-radius:6px;flex-shrink:0;
+                                            background:#F1F5F9;display:flex;align-items:center;justify-content:center;">
+                                    📚
+                                </div>
+                            }
+                            <div>
+                                <div style="font-weight:700;color:#1E293B;font-size:0.875rem;
+                                            display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;">
+                                    @course.Title
+                                </div>
+                                <div style="font-size:0.72rem;color:#94A3B8;">@course.Category</div>
+                            </div>
+                        </div>
+
+                        <div style="display:flex;align-items:center;gap:0.5rem;">
+                            <div style="width:26px;height:26px;border-radius:50%;flex-shrink:0;
+                                        background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                        display:flex;align-items:center;justify-content:center;
+                                        color:white;font-size:0.65rem;font-weight:800;">
+                                @(course.Instructor?.Name?.Length > 0 ? course.Instructor.Name[0].ToString().ToUpper() : "?")
+                            </div>
+                            <span style="color:#64748B;font-size:0.82rem;">@course.Instructor?.Name</span>
+                        </div>
+
+                        <span style="background:#F1F5F9;color:#475569;padding:0.2rem 0.7rem;
+                                     border-radius:999px;font-size:0.78rem;font-weight:700;display:inline-block;">
+                            @course.Enrollments.Count
+                        </span>
+
+                        <span style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.75rem;
+                                     border-radius:999px;font-size:0.72rem;font-weight:700;
+                                     background:@statusBg;color:@statusColor;">
+                            <span style="width:6px;height:6px;border-radius:50%;background:@statusDot;"></span>
+                            @statusLabel
+                        </span>
+
+                        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                            @if (isPending)
+                            {
+                                <button class="act-btn"
+                                        @onclick="() => ApproveCourse(course.Id)"
+                                        style="background:rgba(16,185,129,0.1);color:#059669;">
+                                    ✓ Approve
+                                </button>
+                                <button class="act-btn"
+                                        @onclick="() => StartRejectAndSwitchTab(course.Id)"
+                                        style="background:rgba(239,68,68,0.08);color:#EF4444;">
+                                    ✕ Reject
+                                </button>
+                            }
+                            else if (!isPublished)
+                            {
+                                <button class="act-btn"
+                                        @onclick="() => ApproveCourse(course.Id)"
+                                        style="background:rgba(16,185,129,0.1);color:#059669;">
+                                    ✓ Publish
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="act-btn"
+                                        @onclick="() => UnpublishCourse(course.Id)"
+                                        style="background:rgba(100,116,139,0.1);color:#64748B;">
+                                    ⊘ Unpublish
+                                </button>
+                            }
+                            <button class="act-btn"
+                                    @onclick="() => DeleteCourse(course.Id)"
+                                    style="background:rgba(239,68,68,0.08);color:#EF4444;">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Course>? allCourses;
+    private List<Course>? pendingCourses;
+    private string statusMessage = "";
+    private string activeTab = "pending";
+    private int rejectingId = -1;
+    private string rejectReason = "";
+
+    protected override async Task OnInitializedAsync() => await LoadCourses();
+
+    private async Task LoadCourses()
+    {
+        allCourses     = await AdminService.GetAllCoursesAdminAsync();
+        pendingCourses = await CourseService.GetPendingReviewCoursesAsync();
+    }
+
+    private async Task ApproveCourse(int id)
+    {
+        await CourseService.ApproveCourseAsync(id);
+        statusMessage = "✓ Course approved and published!";
+        await LoadCourses();
+    }
+
+    private void StartReject(int id)
+    {
+        rejectingId  = id;
+        rejectReason = "";
+    }
+
+    private void StartRejectAndSwitchTab(int id)
+    {
+        rejectingId  = id;
+        rejectReason = "";
+        activeTab    = "pending";
+    }
+
+    private void CancelReject()
+    {
+        rejectingId  = -1;
+        rejectReason = "";
+    }
+
+    private async Task ConfirmReject(int id)
+    {
+        await CourseService.RejectCourseAsync(id, rejectReason);
+        statusMessage = "Course rejected — the instructor has been notified.";
+        rejectingId   = -1;
+        rejectReason  = "";
+        await LoadCourses();
+    }
+
+    private async Task UnpublishCourse(int id)
+    {
+        await AdminService.UnpublishCourseAsync(id);
+        statusMessage = "Course unpublished.";
+        await LoadCourses();
+    }
+
+    private async Task DeleteCourse(int id)
+    {
+        var ok = await JS.InvokeAsync<bool>("confirm",
+            "Permanently delete this course and all its data?");
+        if (ok)
+        {
+            await CourseService.DeleteCourseAsync(id);
+            statusMessage = "Course deleted.";
+            await LoadCourses();
+        }
+    }
+}

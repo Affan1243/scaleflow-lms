@@ -1,0 +1,247 @@
+@page "/instructor/courses/{CourseId:int}/edit"
+@using LMS.Services
+@using LMS.Models
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Instructor")]
+@inject CourseService CourseService
+@inject FileUploadService FileService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+
+<style>
+    @@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .form-fade{animation:fadeUp 0.5s ease both}
+    .pf-input:focus{border-color:#6366F1!important;box-shadow:0 0 0 3px rgba(99,102,241,0.12);outline:none}
+    .pf-input{transition:border-color 0.2s,box-shadow 0.2s}
+    .save-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 24px rgba(99,102,241,0.4)}
+    .save-btn{transition:all 0.2s ease}
+</style>
+
+<!-- Header banner -->
+<div style="background:linear-gradient(135deg,#0F172A 0%,#1E293B 45%,#334155 100%);
+            padding:2rem 2rem 3.5rem;position:relative;overflow:hidden;">
+    <div style="position:absolute;top:-60px;right:-60px;width:280px;height:280px;
+                border-radius:50%;background:rgba(99,102,241,0.1);"></div>
+    <div style="max-width:720px;margin:0 auto;position:relative;z-index:1;">
+        <a href="/instructor/dashboard"
+           style="display:inline-flex;align-items:center;gap:0.4rem;color:rgba(148,163,184,0.8);
+                  text-decoration:none;font-size:0.85rem;font-weight:600;margin-bottom:1rem;">
+            ← Back to Dashboard
+        </a>
+        <h1 style="margin:0 0 0.4rem;font-size:1.9rem;font-weight:800;color:white;letter-spacing:-0.02em;">
+            Edit Course Details
+        </h1>
+        <p style="margin:0;color:rgba(148,163,184,0.7);font-size:0.9rem;">
+            Update your course information and thumbnail
+        </p>
+    </div>
+</div>
+
+<div style="max-width:720px;margin:-2rem auto 0;padding:0 1.5rem 4rem;position:relative;z-index:2;">
+
+    @if (course == null)
+    {
+        <div style="background:white;border-radius:20px;padding:4rem 2rem;text-align:center;
+                    box-shadow:0 8px 32px rgba(0,0,0,0.1);border:1px solid #F1F5F9;">
+            <p style="color:#94A3B8;">Loading course details…</p>
+        </div>
+    }
+    else
+    {
+        <div class="form-fade"
+             style="background:white;border-radius:20px;padding:2.5rem;
+                    box-shadow:0 8px 32px rgba(0,0,0,0.1);border:1px solid #F1F5F9;">
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div style="background:#FEE2E2;color:#991B1B;border-radius:12px;
+                            padding:0.9rem 1.1rem;font-size:0.875rem;font-weight:500;
+                            margin-bottom:1.5rem;">⚠️ @errorMessage</div>
+            }
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div style="background:#D1FAE5;color:#065F46;border-radius:12px;
+                            padding:0.9rem 1.1rem;font-size:0.875rem;font-weight:500;
+                            margin-bottom:1.5rem;">✓ @successMessage</div>
+            }
+
+            <EditForm Model="@course" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+
+                <!-- Title -->
+                <div style="margin-bottom:1.4rem;">
+                    <label style="display:block;font-size:0.8rem;font-weight:700;color:#475569;
+                                  text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.45rem;">
+                        Course Title *
+                    </label>
+                    <InputText @bind-Value="course.Title" class="pf-input"
+                               style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                      padding:0.75rem 1rem;font-size:0.95rem;box-sizing:border-box;" />
+                </div>
+
+                <!-- Slug -->
+                <div style="margin-bottom:1.4rem;">
+                    <label style="display:block;font-size:0.8rem;font-weight:700;color:#475569;
+                                  text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.45rem;">
+                        URL Slug
+                    </label>
+                    <InputText @bind-Value="course.Slug" class="pf-input"
+                               style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                      padding:0.75rem 1rem;font-size:0.95rem;box-sizing:border-box;" />
+                </div>
+
+                <!-- Description -->
+                <div style="margin-bottom:1.4rem;">
+                    <label style="display:block;font-size:0.8rem;font-weight:700;color:#475569;
+                                  text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.45rem;">
+                        Description *
+                    </label>
+                    <InputTextArea @bind-Value="course.Description" rows="4" class="pf-input"
+                                   style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                          padding:0.75rem 1rem;font-size:0.95rem;font-family:inherit;
+                                          resize:vertical;box-sizing:border-box;" />
+                </div>
+
+                <!-- Category -->
+                <div style="margin-bottom:1.4rem;">
+                    <label style="display:block;font-size:0.8rem;font-weight:700;color:#475569;
+                                  text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.45rem;">
+                        Category *
+                    </label>
+                    <InputSelect @bind-Value="course.Category" class="pf-input"
+                                 style="width:100%;border:1.5px solid #E2E8F0;border-radius:12px;
+                                        padding:0.75rem 1rem;font-size:0.95rem;background:white;
+                                        box-sizing:border-box;cursor:pointer;">
+                        <option value="">Select a category…</option>
+                        <option value="Programming">💻 Programming</option>
+                        <option value="Design">🎨 Design</option>
+                        <option value="Business">💼 Business</option>
+                        <option value="Web Development">🌐 Web Development</option>
+                        <option value="Artificial Intelligence">🤖 Artificial Intelligence</option>
+                    </InputSelect>
+                </div>
+
+                <!-- Thumbnail -->
+                <div style="margin-bottom:2rem;">
+                    <label style="display:block;font-size:0.8rem;font-weight:700;color:#475569;
+                                  text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.45rem;">
+                        Thumbnail
+                    </label>
+
+                    @if (!string.IsNullOrEmpty(course.ThumbnailUrl))
+                    {
+                        <img src="@course.ThumbnailUrl" alt="Current Thumbnail"
+                             style="width:100%;max-height:200px;object-fit:cover;border-radius:14px;
+                                    border:2px solid #E2E8F0;margin-bottom:0.75rem;" />
+                    }
+
+                    <label style="display:block;font-size:0.8rem;color:#64748B;margin-bottom:0.4rem;">
+                        Upload a new thumbnail (optional)
+                    </label>
+                    <input id="edit-thumbnail-upload" type="file" accept="image/*"
+                           style="width:100%;border:1.5px dashed #CBD5E1;border-radius:12px;
+                                  padding:0.65rem 0.85rem;font-size:0.875rem;background:#F8FAFC;
+                                  box-sizing:border-box;cursor:pointer;" />
+
+                    @if (isUploadingThumbnail)
+                    {
+                        <div style="margin-top:0.6rem;color:#6366F1;font-size:0.85rem;font-weight:600;">
+                            ⏳ Uploading thumbnail…
+                        </div>
+                    }
+                    else if (!string.IsNullOrEmpty(course.ThumbnailUrl))
+                    {
+                        <p style="margin:0.4rem 0 0;color:#10B981;font-size:0.82rem;font-weight:600;">
+                            ✓ Thumbnail ready
+                        </p>
+                    }
+                </div>
+
+                <!-- Actions -->
+                <div style="display:flex;gap:0.75rem;">
+                    <button type="submit" class="save-btn"
+                            disabled="@(isSubmitting || isUploadingThumbnail)"
+                            style="flex:2;background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                                   color:white;border:none;border-radius:14px;padding:0.875rem 1.5rem;
+                                   font-size:0.95rem;font-weight:800;cursor:pointer;
+                                   opacity:@(isSubmitting || isUploadingThumbnail ? "0.65" : "1");">
+                        @(isSubmitting ? "⏳ Saving…" : isUploadingThumbnail ? "⏳ Uploading…" : "💾 Save Changes")
+                    </button>
+                    <a href="/instructor/dashboard"
+                       style="flex:1;display:flex;align-items:center;justify-content:center;
+                              text-decoration:none;background:#F1F5F9;color:#475569;border-radius:14px;
+                              padding:0.875rem 1.5rem;font-size:0.95rem;font-weight:700;
+                              transition:background 0.2s;"
+                       onmouseover="this.style.background='#E2E8F0'"
+                       onmouseout="this.style.background='#F1F5F9'">
+                        Cancel
+                    </a>
+                </div>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+    private Course? course;
+    private bool isSubmitting = false, isUploadingThumbnail = false;
+    private string errorMessage = "", successMessage = "";
+    private DotNetObjectReference<EditCourse>? objRef;
+    private IJSObjectReference? module;
+
+    protected override void OnInitialized() => objRef = DotNetObjectReference.Create(this);
+    protected override async Task OnInitializedAsync() => course = await CourseService.GetCourseByIdAsync(CourseId);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/fileUpload.js");
+                await module.InvokeVoidAsync("initFileUpload", "edit-thumbnail-upload", objRef, "thumbnails", null);
+            }
+            catch (Exception ex)
+            {
+                await InvokeAsync(() => { errorMessage = "Failed to initialize file upload. Please refresh."; StateHasChanged(); });
+            }
+        }
+    }
+
+    [JSInvokable] public async Task OnUploadStarted(int? s) =>
+        await InvokeAsync(() => { isUploadingThumbnail = true; errorMessage = ""; successMessage = ""; StateHasChanged(); });
+
+    [JSInvokable] public async Task OnUploaded(int? s, string url) =>
+        await InvokeAsync(() => { if (course != null) course.ThumbnailUrl = url; isUploadingThumbnail = false; StateHasChanged(); });
+
+    [JSInvokable] public async Task OnUploadFailed(int? s, string error) =>
+        await InvokeAsync(() => { errorMessage = error; isUploadingThumbnail = false; StateHasChanged(); });
+
+    private async Task HandleSubmit()
+    {
+        isSubmitting = true; errorMessage = ""; successMessage = "";
+        try
+        {
+            course!.Slug = string.IsNullOrWhiteSpace(course.Slug)
+                ? await CourseService.GenerateUniqueSlugAsync(course.Title, course.Id)
+                : await CourseService.GenerateUniqueSlugAsync(course.Slug, course.Id);
+            await CourseService.UpdateCourseAsync(course);
+            successMessage = "Course updated successfully!";
+        }
+        catch (Exception ex) { errorMessage = $"Failed to update course: {ex.Message}"; }
+        finally { isSubmitting = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        objRef?.Dispose();
+        if (module != null) try { await module.DisposeAsync(); } catch { }
+    }
+}

@@ -1,0 +1,18 @@
+# Build output and editor state
+[Bb]in/
+[Oo]bj/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Local credentials and content created by the app
+/LMS/appsettings.Development.json
+/LMS/wwwroot/uploads/
+/LMS/test.png
+.env
+.env.*
+
+# Local archives and database exports
+*.rar
+*.sql

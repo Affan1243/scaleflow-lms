@@ -1,0 +1,78 @@
+﻿@page "/certificate/{UniqueId}"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.JSInterop
+@inject CertificateService CertificateService
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+
+@if (certificate == null)
+{
+    <div style="text-align: center; padding: 4rem;">
+        <h2>Certificate Not Found</h2>
+        <p style="color: #6B7280;">This certificate link is invalid or has been removed.</p>
+    </div>
+}
+else
+{
+    <div style="background-color: #F3F4F6; min-height: 100vh; padding: 2rem; display: flex; flex-direction: column; align-items: center;">
+
+        <div class="no-print" style="margin-bottom: 2rem; display: flex; gap: 1rem;">
+            <button class="btn-primary" style="width: auto;" @onclick="PrintCertificate">🖨️ Print / Save as PDF</button>
+            <a href="/" class="btn-primary" style="background-color: white; color: #2563EB; border: 1px solid #2563EB; width: auto; text-decoration: none; display: flex; align-items: center;">Return Home</a>
+        </div>
+
+        <div class="certificate-container auth-card" style="width: 100%; max-width: 900px; aspect-ratio: 1.414 / 1; padding: 3rem; position: relative; border: 12px solid #2563EB; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: white;">
+
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); opacity: 0.03; font-size: 15rem;">
+                🎓
+            </div>
+
+            <h4 style="color: #6B7280; text-transform: uppercase; letter-spacing: 0.2em; margin-bottom: 2rem;">Certificate of Completion</h4>
+
+            <h1 style="font-family: serif; font-size: 3.5rem; color: #111827; margin: 0 0 1rem 0; font-weight: 400;">
+                @certificate.User.Name
+            </h1>
+
+            <p style="color: #4B5563; font-size: 1.25rem; margin-bottom: 1.5rem;">has successfully completed the course</p>
+
+            <h2 style="font-size: 2.25rem; color: #2563EB; margin: 0 0 3rem 0;">
+                @certificate.Course.Title
+            </h2>
+
+            <div style="display: flex; justify-content: space-between; width: 100%; padding: 0 2rem; margin-top: auto; position: relative; z-index: 10;">
+                <div style="text-align: left; border-top: 1px solid #E5E7EB; padding-top: 0.5rem; width: 250px;">
+                    <p style="margin: 0; font-weight: 500;">@certificate.Course.Instructor.Name</p>
+                    <p style="margin: 0; color: #6B7280; font-size: 0.875rem;">Instructor</p>
+                </div>
+
+                <div style="text-align: right; border-top: 1px solid #E5E7EB; padding-top: 0.5rem; width: 250px;">
+                    <p style="margin: 0; font-weight: 500;">@certificate.IssuedAt.ToString("MMMM dd, yyyy")</p>
+                    <p style="margin: 0; color: #6B7280; font-size: 0.875rem;">Date Issued</p>
+                </div>
+            </div>
+
+            <div style="position: absolute; bottom: 1rem; left: 0; right: 0; text-align: center; font-size: 0.75rem; color: #9CA3AF;">
+                Certificate ID: @certificate.CertUniqueId
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string UniqueId { get; set; }
+
+    private Certificate certificate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        certificate = await CertificateService.GetCertificateByUniqueIdAsync(UniqueId);
+    }
+
+    private async Task PrintCertificate()
+    {
+        // Triggers the browser's native print dialog [cite: 182]
+        await JS.InvokeVoidAsync("window.print");
+    }
+}

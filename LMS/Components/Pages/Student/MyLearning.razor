@@ -1,0 +1,204 @@
+@page "/my-learning"
+@using LMS.Services
+@using LMS.Models
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Student,Instructor,Admin")]
+@inject EnrollmentService EnrollmentService
+@inject ProgressService ProgressService
+@inject AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<style>
+    @@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .learn-fade{animation:fadeUp 0.5s ease both}
+    .learn-card{transition:all 0.3s cubic-bezier(0.4,0,0.2,1)}
+    .learn-card:hover{transform:translateY(-6px)!important;box-shadow:0 20px 44px rgba(0,0,0,0.12)!important}
+    .continue-btn{transition:all 0.2s ease}
+    .continue-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(99,102,241,0.4)}
+</style>
+
+<!-- HEADER -->
+<div style="background:linear-gradient(135deg,#1E1B4B 0%,#312E81 50%,#4C1D95 100%);
+            padding:2.5rem 2rem 4.5rem;position:relative;overflow:hidden;">
+    <div style="position:absolute;top:-80px;right:-80px;width:350px;height:350px;
+                border-radius:50%;background:rgba(139,92,246,0.12);"></div>
+    <div style="max-width:1200px;margin:0 auto;position:relative;z-index:1;" class="learn-fade">
+        <p style="margin:0 0 0.4rem;color:rgba(167,139,250,0.9);font-size:0.82rem;font-weight:600;
+                  text-transform:uppercase;letter-spacing:0.1em;">Dashboard</p>
+        <h1 style="margin:0 0 0.5rem;font-size:2.25rem;font-weight:800;color:white;letter-spacing:-0.03em;">
+            My Learning
+        </h1>
+        <p style="margin:0;color:rgba(196,181,253,0.8);font-size:0.95rem;">
+            Pick up right where you left off
+        </p>
+    </div>
+</div>
+
+<div style="max-width:1200px;margin:-2.5rem auto 0;padding:0 1.5rem 4rem;position:relative;z-index:2;">
+
+    @if (enrolledCourses == null)
+    {
+        <div class="learn-fade"
+             style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1.5rem;">
+            @for (int i = 0; i < 3; i++)
+            {
+                <div style="background:white;border-radius:20px;height:340px;border:1px solid #F1F5F9;
+                            box-shadow:0 4px 16px rgba(0,0,0,0.06);"></div>
+            }
+        </div>
+    }
+    else if (!enrolledCourses.Any())
+    {
+        <div class="learn-fade"
+             style="background:white;border-radius:24px;padding:5rem 2rem;text-align:center;
+                    box-shadow:0 8px 32px rgba(0,0,0,0.08);border:1px solid #F1F5F9;">
+            <div style="font-size:5rem;margin-bottom:1.5rem;">📖</div>
+            <h2 style="margin:0 0 0.5rem;color:#1E293B;font-weight:800;">No courses yet</h2>
+            <p style="margin:0 auto 2rem;color:#94A3B8;max-width:400px;line-height:1.6;">
+                You haven't enrolled in any courses yet. Browse our catalog and start your learning journey!
+            </p>
+            <a href="/courses"
+               style="display:inline-block;background:linear-gradient(135deg,#6366F1,#8B5CF6);
+                      color:white;text-decoration:none;border-radius:14px;
+                      padding:0.85rem 2.5rem;font-weight:800;font-size:1rem;
+                      box-shadow:0 4px 16px rgba(99,102,241,0.4);">
+                Browse Courses →
+            </a>
+        </div>
+    }
+    else
+    {
+        <!-- Stats summary row -->
+        <div class="learn-fade"
+             style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:2rem;">
+            @{
+                int totalEnrolled = enrolledCourses.Count;
+                int totalCompleted = 0;
+                int totalInProgress = 0;
+                foreach (var c in enrolledCourses)
+                {
+                    var pr = courseProgress[c.Id];
+                    var tl = c.Sections.Sum(s => s.Lessons.Count);
+                    var cl = pr.Count(p => p.Completed);
+                    if (tl > 0 && cl == tl) totalCompleted++;
+                    else if (cl > 0) totalInProgress++;
+                }
+            }
+            @foreach (var s in new[]{
+                ("📚",totalEnrolled.ToString(),"Enrolled"),
+                ("🔥",totalInProgress.ToString(),"In Progress"),
+                ("✅",totalCompleted.ToString(),"Completed")
+            })
+            {
+                <div style="background:white;border-radius:16px;padding:1.25rem;text-align:center;
+                            box-shadow:0 4px 16px rgba(0,0,0,0.06);border:1px solid #F1F5F9;">
+                    <div style="font-size:1.5rem;margin-bottom:0.3rem;">@s.Item1</div>
+                    <div style="font-size:1.75rem;font-weight:800;color:#6366F1;">@s.Item2</div>
+                    <div style="font-size:0.75rem;font-weight:600;color:#94A3B8;text-transform:uppercase;
+                                letter-spacing:0.05em;">@s.Item3</div>
+                </div>
+            }
+        </div>
+
+        <!-- Course cards -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1.5rem;">
+            @foreach (var course in enrolledCourses)
+            {
+                var progressData = courseProgress[course.Id];
+                var totalLessons = course.Sections.Sum(s => s.Lessons.Count);
+                var completedLessons = progressData.Count(p => p.Completed);
+                var percent = totalLessons == 0 ? 0 : (int)Math.Round((double)completedLessons / totalLessons * 100);
+                var isComplete = percent == 100;
+
+                <div class="learn-card"
+                     style="background:white;border-radius:20px;overflow:hidden;
+                            box-shadow:0 4px 16px rgba(0,0,0,0.06);border:1px solid #F1F5F9;">
+
+                    <!-- Thumbnail with overlay progress -->
+                    <div style="position:relative;">
+                        <img src="@(string.IsNullOrEmpty(course.ThumbnailUrl)?"/images/default-course.jpg":course.ThumbnailUrl)"
+                             alt="@course.Title"
+                             style="width:100%;height:160px;object-fit:cover;" />
+
+                        @if (isComplete)
+                        {
+                            <div style="position:absolute;top:0;left:0;right:0;bottom:0;
+                                        background:rgba(16,185,129,0.3);display:flex;
+                                        align-items:center;justify-content:center;">
+                                <span style="background:rgba(16,185,129,0.9);color:white;
+                                             padding:0.4rem 1.25rem;border-radius:999px;
+                                             font-weight:800;font-size:0.85rem;
+                                             backdrop-filter:blur(4px);">
+                                    ✓ Completed
+                                </span>
+                            </div>
+                        }
+                        else if (percent > 0)
+                        {
+                            <div style="position:absolute;bottom:0;left:0;right:0;height:4px;
+                                        background:rgba(0,0,0,0.15);">
+                                <div style="height:100%;width:@(percent)%;
+                                            background:linear-gradient(90deg,#6366F1,#8B5CF6);
+                                            border-radius:0 4px 4px 0;
+                                            transition:width 0.4s ease;"></div>
+                            </div>
+                        }
+                    </div>
+
+                    <div style="padding:1.5rem;">
+                        <h3 style="margin:0 0 1rem;font-size:1.1rem;font-weight:700;color:#1E293B;
+                                   line-height:1.35;">
+                            @course.Title
+                        </h3>
+
+                        <!-- Progress bar -->
+                        <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+                            <div style="flex:1;background:#F1F5F9;border-radius:999px;height:8px;overflow:hidden;">
+                                <div style="height:100%;border-radius:999px;
+                                            width:@(percent)%;
+                                            background:linear-gradient(90deg,@(isComplete?"#10B981,#34D399":"#6366F1,#8B5CF6"));
+                                            transition:width 0.6s ease;"></div>
+                            </div>
+                            <span style="font-size:0.82rem;font-weight:700;
+                                         color:@(isComplete?"#10B981":"#6366F1");flex-shrink:0;">
+                                @percent%
+                            </span>
+                        </div>
+                        <p style="margin:0 0 1.25rem;font-size:0.78rem;color:#94A3B8;">
+                            @completedLessons of @totalLessons lessons completed
+                        </p>
+
+                        <a href="/courses/@course.Slug/learn" class="continue-btn"
+                           style="display:block;text-align:center;text-decoration:none;
+                                  background:linear-gradient(135deg,@(isComplete?"#10B981,#34D399":"#6366F1,#8B5CF6"));
+                                  color:white;padding:0.7rem 1.5rem;border-radius:12px;
+                                  font-weight:700;font-size:0.9rem;">
+                            @(percent == 0 ? "▶ Start Course" : isComplete ? "🔄 Review Course" : "▶ Continue Learning")
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Course>? enrolledCourses;
+    private Dictionary<int, List<Progress>> courseProgress = new();
+    private int currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentUserId = int.Parse(authState.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        enrolledCourses = await EnrollmentService.GetUserEnrollmentsAsync(currentUserId);
+
+        foreach (var course in enrolledCourses)
+        {
+            var progress = await ProgressService.GetUserCourseProgressAsync(currentUserId, course.Id);
+            courseProgress[course.Id] = progress;
+        }
+    }
+}

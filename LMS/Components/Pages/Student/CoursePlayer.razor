@@ -1,0 +1,205 @@
+@page "/courses/{Slug}/learn"
+@using LMS.Services
+@using LMS.Models
+@using LMS.Components.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject CourseService CourseService
+@inject ProgressService ProgressService
+@inject EnrollmentService EnrollmentService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@implements IDisposable
+@rendermode InteractiveServer
+
+
+<div style="display: flex; height: calc(100vh - 60px); background-color: #F9FAFB;">
+    
+    <div style="width: 320px; background-color: white; border-right: 1px solid #E5E7EB; overflow-y: auto; flex-shrink: 0;">
+        <div style="padding: 1.5rem; border-bottom: 1px solid #E5E7EB;">
+            <h2 style="margin: 0; font-size: 1.25rem;">@(course?.Title ?? "Loading...")</h2>
+        </div>
+
+        @if (course != null)
+        {
+            @foreach (var courseSection in course.Sections.OrderBy(s => s.OrderIndex))
+            {
+                <div style="padding: 1rem; border-bottom: 1px solid #E5E7EB; background-color: #F3F4F6;">
+                    <h4 style="margin: 0; font-size: 0.875rem; color: #6B7280; text-transform: uppercase;">@courseSection.Title</h4>
+                </div>
+
+                @foreach (var lesson in courseSection.Lessons.OrderBy(l => l.OrderIndex))
+                {
+                    var isCompleted = userProgress.FirstOrDefault(p => p.LessonId == lesson.Id)?.Completed ?? false;
+                    var isActive = currentLesson?.Id == lesson.Id;
+
+                    <div @onclick="() => SelectLesson(lesson)"
+                         style="padding: 1rem; border-bottom: 1px solid #E5E7EB; cursor: pointer; display: flex; align-items: center; gap: 0.75rem; background-color: @(isActive ? "#EFF6FF" : "white"); border-left: 4px solid @(isActive ? "#2563EB" : "transparent");">
+
+                        <div style="width: 24px; height: 24px; border-radius: 50%; display: flex; justify-content: center; align-items: center; background-color: @(isCompleted ? "#10B981" : "#E5E7EB"); color: white; font-size: 0.75rem;">
+                            @(isCompleted ? "✓" : "")
+                        </div>
+
+                        <div style="flex-grow: 1;">
+                            <span style="font-size: 0.875rem; color: @(isActive ? "#2563EB" : "#111827"); font-weight: @(isActive ? "600" : "400");">@lesson.Title</span>
+                            <div style="font-size: 0.75rem; color: #6B7280; margin-top: 0.25rem;">
+                                @(lesson.DurationSecs / 60) mins
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        }
+    </div>
+
+    <div style="flex-grow: 1; padding: 2rem; overflow-y: auto;">
+        @if (currentLesson != null)
+        {
+            var isCompleted = userProgress.FirstOrDefault(p => p.LessonId == currentLesson.Id)?.Completed ?? false;
+
+            <div style="max-width: 900px; margin: 0 auto;">
+                
+                <div style="background-color: black; border-radius: 8px; overflow: hidden; margin-bottom: 1.5rem; aspect-ratio: 16/9;">
+                    <video @ref="videoPlayerRef" src="@currentLesson.VideoUrl" controls controlsList="nodownload" style="width: 100%; height: 100%;"></video>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <div>
+                        <h1 style="margin: 0 0 1rem 0; font-size: 1.5rem;">@currentLesson.Title</h1>
+                        <p style="color: #6B7280; line-height: 1.6;">@currentLesson.Content</p>
+                    </div>
+
+                    <div style="display: flex; gap: 1rem;">
+                        @if (isCompleted)
+                        {
+                            <div style="background-color: #D1FAE5; color: #065F46; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 500; display: flex; align-items: center; gap: 0.5rem;">
+                                ✓ Lesson Completed
+                            </div>
+                            <button class="btn-primary" style="width: auto; background-color: #2563EB;" @onclick="AdvanceToNext">
+                                Next Lesson ➔
+                            </button>
+                        }
+                        else if (showCompleteButton)
+                        {
+                            <button class="btn-primary" style="width: auto; background-color: #10B981;" @onclick="MarkCompleteAndAdvance">
+                                Mark as Complete ✓
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- AI Tutor ChatBot – floats over the course player, scoped to this course -->
+    @if (course != null)
+    {
+        <ChatBot CourseTitle="@course.Title"
+                 InstructorName="@(course.Instructor?.Name ?? "the instructor")" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; }
+
+    private Course course;
+    private Lesson currentLesson;
+    private List<Progress> userProgress = new();
+    private int currentUserId;
+    private ElementReference videoPlayerRef;
+    private DotNetObjectReference<CoursePlayer> objRef;
+    private bool showCompleteButton = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentUserId = int.Parse(authState.User.FindFirst(ClaimTypes.NameIdentifier).Value);
+
+        course = await CourseService.GetCourseBySlugAsync(Slug);
+        
+        if (course != null)
+        {
+            await EnrollmentService.EnrollUserAsync(currentUserId, course.Id);
+            userProgress = await ProgressService.GetUserCourseProgressAsync(currentUserId, course.Id);
+            
+            var firstIncomplete = course.Sections
+                .SelectMany(s => s.Lessons)
+                .OrderBy(l => l.Section.OrderIndex).ThenBy(l => l.OrderIndex)
+                .FirstOrDefault(l => !userProgress.Any(p => p.LessonId == l.Id && p.Completed));
+
+            await SelectLesson(firstIncomplete ?? course.Sections.First().Lessons.First());
+        }
+    }
+
+    private async Task SelectLesson(Lesson lesson)
+    {
+        currentLesson = lesson;
+        var progress = userProgress.FirstOrDefault(p => p.LessonId == lesson.Id);
+        
+        // Only require the 80% watch time if it hasn't been completed yet
+        showCompleteButton = progress?.Completed ?? false;
+
+        StateHasChanged(); 
+        await AttachVideoTracker();
+    }
+
+    private async Task AttachVideoTracker()
+    {
+        if (currentLesson != null)
+        {
+            objRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("window.lmsVideoPlayer.init", videoPlayerRef, objRef);
+        }
+    }
+
+    [JSInvokable]
+    public async Task UpdateWatchTime(int seconds)
+    {
+        await ProgressService.UpdateWatchTimeAsync(currentUserId, currentLesson.Id, seconds);
+        
+        if (!showCompleteButton && seconds >= (currentLesson.DurationSecs * 0.8))
+        {
+            showCompleteButton = true;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task VideoEnded()
+    {
+        showCompleteButton = true;
+        StateHasChanged();
+    }
+
+    private async Task MarkCompleteAndAdvance()
+    {
+        await ProgressService.MarkLessonCompleteAsync(currentUserId, currentLesson.Id);
+        await AdvanceToNext();
+    }
+
+    private async Task AdvanceToNext()
+    {
+        userProgress = await ProgressService.GetUserCourseProgressAsync(currentUserId, course.Id);
+
+        var allLessons = course.Sections
+            .SelectMany(s => s.Lessons)
+            .OrderBy(l => l.Section.OrderIndex).ThenBy(l => l.OrderIndex)
+            .ToList();
+            
+        var currentIndex = allLessons.FindIndex(l => l.Id == currentLesson.Id);
+        
+        if (currentIndex < allLessons.Count - 1)
+        {
+            await SelectLesson(allLessons[currentIndex + 1]);
+        }
+    }
+
+    public void Dispose()
+    {
+        objRef?.Dispose();
+    }
+}

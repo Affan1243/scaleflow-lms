@@ -1,0 +1,70 @@
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using LMS.Services
+
+<div class="page" style="min-height: 100vh; display: flex; flex-direction: column; background-color: #F8FAFC;">
+
+    <header style="background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid rgba(226,232,240,0.8); padding: 0.875rem 2rem; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+
+        <a href="/" style="font-weight: 800; font-size: 1.35rem; color: #4F46E5; text-decoration: none; display: flex; align-items: center; gap: 0.6rem; letter-spacing: -0.02em;">
+            <div style="width: 34px; height: 34px; background: linear-gradient(135deg, #6366F1, #818CF8); color: white; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 1.1rem; box-shadow: 0 2px 8px rgba(99,102,241,0.3);">
+                ⚡
+            </div>
+            ScaleFlow LMS
+        </a>
+
+        <nav style="display: flex; gap: 0.5rem; align-items: center;">
+            <a href="/courses" style="color: #64748B; text-decoration: none; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; transition: all 0.15s ease;" onmouseover="this.style.backgroundColor='#F1F5F9'; this.style.color='#4F46E5'" onmouseout="this.style.backgroundColor='transparent'; this.style.color='#64748B'">Browse Courses</a>
+
+            <AuthorizeView>
+                <Authorized>
+                    <AuthorizeView Roles="Student" Context="StudentContext">
+                        <a href="/my-learning" style="color: #64748B; text-decoration: none; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; transition: all 0.15s ease;" onmouseover="this.style.backgroundColor='#F1F5F9'; this.style.color='#4F46E5'" onmouseout="this.style.backgroundColor='transparent'; this.style.color='#64748B'">My Learning</a>
+                        <a href="/my-certificates" style="color: #64748B; text-decoration: none; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; transition: all 0.15s ease;" onmouseover="this.style.backgroundColor='#F1F5F9'; this.style.color='#4F46E5'" onmouseout="this.style.backgroundColor='transparent'; this.style.color='#64748B'">Certificates</a>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="Instructor" Context="InstructorContext">
+                        <a href="/instructor/dashboard" style="color: #6366F1; text-decoration: none; font-weight: 600; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; background: rgba(99,102,241,0.08); transition: all 0.15s ease;">Instructor Hub</a>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="Admin" Context="AdminContext">
+                        <a href="/admin/dashboard" style="color: #DC2626; text-decoration: none; font-weight: 600; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; background: rgba(220,38,38,0.08); transition: all 0.15s ease;">Admin Hub</a>
+                    </AuthorizeView>
+
+                    <a href="/profile" style="color: #64748B; text-decoration: none; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; transition: all 0.15s ease;" onmouseover="this.style.backgroundColor='#F1F5F9'; this.style.color='#4F46E5'" onmouseout="this.style.backgroundColor='transparent'; this.style.color='#64748B'">👤 Profile</a>
+
+                    <button style="padding: 0.45rem 1rem; background: transparent; color: #64748B; border: 1.5px solid #E2E8F0; border-radius: 8px; font-weight: 500; font-size: 0.85rem; cursor: pointer; transition: all 0.15s ease; font-family: 'Inter', sans-serif; margin-left: 0.25rem;" onmouseover="this.style.borderColor='#6366F1'; this.style.color='#6366F1'" onmouseout="this.style.borderColor='#E2E8F0'; this.style.color='#64748B'" @onclick="Logout">
+                        Log out
+                    </button>
+
+                </Authorized>
+
+                <NotAuthorized>
+                    <a href="/auth/login" style="color: #64748B; text-decoration: none; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 0.875rem; border-radius: 8px; transition: all 0.15s ease;" onmouseover="this.style.backgroundColor='#F1F5F9'; this.style.color='#4F46E5'" onmouseout="this.style.backgroundColor='transparent'; this.style.color='#64748B'">Log in</a>
+                    <a href="/auth/register" style="display: inline-block; padding: 0.5rem 1.25rem; background: linear-gradient(135deg, #6366F1, #818CF8); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 0.875rem; transition: all 0.15s ease; box-shadow: 0 2px 8px rgba(99,102,241,0.25);">Sign up</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </nav>
+    </header>
+
+    <main style="flex-grow: 1; animation: fadeIn 0.4s ease;">
+        @Body
+    </main>
+
+    <footer style="background: white; border-top: 1px solid #E2E8F0; padding: 2rem; text-align: center; color: #94A3B8; font-size: 0.85rem; font-family: 'Inter', sans-serif;">
+        <div style="background: linear-gradient(to right, transparent, #E2E8F0, transparent); height: 1px; max-width: 200px; margin: 0 auto 1rem;"></div>
+        &copy; 2026 ScaleFlow Automations. All rights reserved.
+    </footer>
+</div>
+
+@code {
+    [Inject] NavigationManager NavManager { get; set; }
+    [Inject] AuthenticationStateProvider AuthStateProvider { get; set; }
+
+    private void Logout()
+    {
+        var authService = (AuthService)AuthStateProvider;
+        authService.Logout();
+        NavManager.NavigateTo("/", true); // Force reload to clear state entirely
+    }
+}

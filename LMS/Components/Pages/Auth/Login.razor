@@ -1,0 +1,300 @@
+@page "/auth/login"
+@using LMS.Services
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@rendermode InteractiveServer
+
+<style>
+    @@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    @@keyframes blobFloat {
+        0%, 100% { transform: translateY(0) scale(1); }
+        50%       { transform: translateY(-28px) scale(1.04); }
+    }
+    @@keyframes fadeSlideIn {
+        from { opacity: 0; transform: translateY(24px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    @@keyframes shimmer {
+        0%   { background-position: -400px 0; }
+        100% { background-position: 400px 0; }
+    }
+
+    .auth-split-page {
+        min-height: 100vh;
+        display: flex;
+        font-family: 'Inter', sans-serif;
+        background: #0F0F1A;
+    }
+
+    /* ── LEFT PANEL ── */
+    .auth-left {
+        flex: 1;
+        background: linear-gradient(145deg, #1a0533 0%, #2d0b6b 40%, #1e1060 70%, #0c1a4a 100%);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 4rem 3.5rem;
+        position: relative;
+        overflow: hidden;
+    }
+    .auth-left::before {
+        content: '';
+        position: absolute; inset: 0;
+        background: radial-gradient(ellipse at 30% 50%, rgba(139,92,246,0.25) 0%, transparent 60%),
+                    radial-gradient(ellipse at 80% 20%, rgba(99,102,241,0.2) 0%, transparent 50%);
+    }
+    .blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(60px);
+        opacity: 0.45;
+        animation: blobFloat 7s ease-in-out infinite;
+    }
+    .blob-1 { width:320px;height:320px;background:#7C3AED;top:-60px;right:-80px;animation-delay:0s; }
+    .blob-2 { width:220px;height:220px;background:#4F46E5;bottom:80px;left:-60px;animation-delay:2.5s; }
+    .blob-3 { width:160px;height:160px;background:#EC4899;bottom:-40px;right:120px;animation-delay:4s; }
+
+    .brand-logo {
+        display: flex; align-items: center; gap: 0.75rem;
+        margin-bottom: 3.5rem; position: relative; z-index: 1;
+    }
+    .brand-icon {
+        width: 48px; height: 48px; border-radius: 14px;
+        background: linear-gradient(135deg, #7C3AED, #6366F1);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.5rem;
+        box-shadow: 0 8px 24px rgba(124,58,237,0.4);
+    }
+    .brand-name {
+        font-size: 1.5rem; font-weight: 800;
+        color: white; letter-spacing: -0.02em;
+    }
+
+    .left-headline {
+        position: relative; z-index: 1;
+    }
+    .left-headline h1 {
+        font-size: 2.75rem; font-weight: 900; color: white;
+        line-height: 1.1; letter-spacing: -0.03em; margin: 0 0 1rem;
+    }
+    .left-headline h1 span {
+        background: linear-gradient(90deg, #A78BFA, #60A5FA);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .left-headline p {
+        font-size: 1.05rem; color: rgba(196,181,253,0.75);
+        line-height: 1.65; max-width: 380px; margin: 0 0 2.5rem;
+    }
+
+    .feature-list { list-style: none; padding: 0; margin: 0; position: relative; z-index: 1; }
+    .feature-list li {
+        display: flex; align-items: center; gap: 0.75rem;
+        color: rgba(255,255,255,0.75); font-size: 0.9rem; font-weight: 500;
+        margin-bottom: 0.85rem;
+    }
+    .feature-dot {
+        width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+        background: linear-gradient(135deg,#7C3AED,#6366F1);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 0.65rem; color: white;
+    }
+
+    /* ── RIGHT PANEL ── */
+    .auth-right {
+        width: 480px; flex-shrink: 0;
+        background: #111827;
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: center;
+        padding: 3rem 2.75rem;
+        position: relative;
+        overflow: hidden;
+    }
+    .auth-right::before {
+        content: '';
+        position: absolute; top: 0; left: 0; right: 0; height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(139,92,246,0.5), transparent);
+    }
+
+    .auth-form-box {
+        width: 100%;
+        animation: fadeSlideIn 0.55s ease both;
+    }
+
+    .auth-form-box h2 {
+        font-size: 1.75rem; font-weight: 800;
+        color: white; margin: 0 0 0.4rem; letter-spacing: -0.02em;
+    }
+    .auth-form-box .sub {
+        color: rgba(148,163,184,0.8); font-size: 0.9rem;
+        margin: 0 0 2rem;
+    }
+
+    .form-field { margin-bottom: 1.2rem; }
+    .form-field label {
+        display: block; font-size: 0.78rem; font-weight: 700;
+        color: #94A3B8; text-transform: uppercase;
+        letter-spacing: 0.07em; margin-bottom: 0.45rem;
+    }
+    .auth-input {
+        width: 100%; box-sizing: border-box;
+        background: #1E293B; border: 1.5px solid #334155;
+        color: white; font-family: 'Inter', sans-serif;
+        font-size: 0.95rem; border-radius: 12px;
+        padding: 0.8rem 1rem; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .auth-input::placeholder { color: #475569; }
+    .auth-input:focus {
+        outline: none; border-color: #7C3AED;
+        box-shadow: 0 0 0 3px rgba(124,58,237,0.18);
+    }
+
+    .auth-submit {
+        width: 100%; padding: 0.9rem;
+        background: linear-gradient(135deg, #7C3AED, #6366F1);
+        color: white; border: none; border-radius: 12px;
+        font-size: 1rem; font-weight: 800; font-family: 'Inter', sans-serif;
+        cursor: pointer; margin-top: 0.5rem;
+        transition: all 0.2s ease;
+        box-shadow: 0 6px 20px rgba(124,58,237,0.35);
+        letter-spacing: 0.01em;
+    }
+    .auth-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 28px rgba(124,58,237,0.5);
+    }
+    .auth-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .auth-error {
+        background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+        color: #FCA5A5; border-radius: 10px;
+        padding: 0.75rem 1rem; font-size: 0.85rem; font-weight: 500;
+        margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem;
+    }
+
+    .divider {
+        display: flex; align-items: center; gap: 1rem;
+        margin: 1.5rem 0; color: #374151; font-size: 0.8rem;
+    }
+    .divider::before, .divider::after {
+        content: ''; flex: 1; height: 1px; background: #1F2937;
+    }
+
+    .auth-switch {
+        text-align: center; font-size: 0.875rem;
+        color: #64748B; margin-top: 1.25rem;
+    }
+    .auth-switch a {
+        color: #A78BFA; font-weight: 700; text-decoration: none;
+        transition: color 0.2s;
+    }
+    .auth-switch a:hover { color: #C4B5FD; }
+
+    @@media (max-width: 860px) {
+        .auth-left { display: none; }
+        .auth-right { width: 100%; }
+    }
+</style>
+
+<div class="auth-split-page">
+
+    <!-- ══ LEFT PANEL ══ -->
+    <div class="auth-left">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+
+        <div class="brand-logo">
+            <div class="brand-icon">🎓</div>
+            <span class="brand-name">ScaleFlow LMS</span>
+        </div>
+
+        <div class="left-headline">
+            <h1>Learn Without<br/><span>Limits.</span></h1>
+            <p>Join thousands of students and instructors on the most intuitive learning platform built for modern education.</p>
+
+            <ul class="feature-list">
+                <li><span class="feature-dot">✓</span> Access 100+ expert-led courses</li>
+                <li><span class="feature-dot">✓</span> Track your progress in real time</li>
+                <li><span class="feature-dot">✓</span> AI-powered tutor on every lesson</li>
+                <li><span class="feature-dot">✓</span> Earn shareable certificates</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ══ RIGHT PANEL ══ -->
+    <div class="auth-right">
+        <div class="auth-form-box">
+            <h2>Welcome back 👋</h2>
+            <p class="sub">Sign in to continue your learning journey</p>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="auth-error">⚠️ @errorMessage</div>
+            }
+
+            <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+                <DataAnnotationsValidator />
+
+                <div class="form-field">
+                    <label>Email Address</label>
+                    <InputText @bind-Value="loginModel.Email" class="auth-input"
+                               placeholder="you@example.com" />
+                    <ValidationMessage For="@(() => loginModel.Email)"
+                                       style="color:#F87171;font-size:0.78rem;margin-top:0.3rem;display:block;" />
+                </div>
+
+                <div class="form-field">
+                    <label>Password</label>
+                    <InputText @bind-Value="loginModel.Password" type="password"
+                               class="auth-input" placeholder="••••••••" />
+                    <ValidationMessage For="@(() => loginModel.Password)"
+                                       style="color:#F87171;font-size:0.78rem;margin-top:0.3rem;display:block;" />
+                </div>
+
+                <button type="submit" class="auth-submit" disabled="@isLoading">
+                    @(isLoading ? "Signing in…" : "Sign In →")
+                </button>
+            </EditForm>
+
+            <div class="divider">or</div>
+
+            <div class="auth-switch">
+                Don't have an account? <a href="/auth/register">Create one free</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new();
+    private string errorMessage = "";
+    private bool isLoading = false;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = "";
+        isLoading = true;
+        try
+        {
+            var authService = (AuthService)AuthStateProvider;
+            var success = await authService.LoginAsync(loginModel.Email, loginModel.Password);
+            if (success)
+                NavigationManager.NavigateTo("/");
+            else
+                errorMessage = "Invalid email or password. Please try again.";
+        }
+        finally { isLoading = false; }
+    }
+
+    public class LoginModel
+    {
+        [Required, EmailAddress]
+        public string Email { get; set; }
+        [Required]
+        public string Password { get; set; }
+    }
+}

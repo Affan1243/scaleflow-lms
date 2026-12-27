@@ -1,0 +1,338 @@
+@page "/auth/register"
+@using LMS.Services
+@using LMS.Models
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@rendermode InteractiveServer
+
+<style>
+    @@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    @@keyframes blobFloat {
+        0%, 100% { transform: translateY(0) scale(1); }
+        50%       { transform: translateY(-28px) scale(1.04); }
+    }
+    @@keyframes fadeSlideIn {
+        from { opacity: 0; transform: translateY(24px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .auth-split-page {
+        min-height: 100vh; display: flex;
+        font-family: 'Inter', sans-serif; background: #0F0F1A;
+    }
+
+    /* ── LEFT PANEL ── */
+    .auth-left {
+        flex: 1;
+        background: linear-gradient(145deg, #0c1a4a 0%, #1e1060 35%, #2d0b6b 70%, #1a0533 100%);
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: flex-start;
+        padding: 4rem 3.5rem;
+        position: relative; overflow: hidden;
+    }
+    .auth-left::before {
+        content: ''; position: absolute; inset: 0;
+        background: radial-gradient(ellipse at 70% 30%, rgba(99,102,241,0.22) 0%, transparent 55%),
+                    radial-gradient(ellipse at 20% 80%, rgba(139,92,246,0.2) 0%, transparent 50%);
+    }
+    .blob { position: absolute; border-radius: 50%; filter: blur(60px); opacity: 0.4; animation: blobFloat 7s ease-in-out infinite; }
+    .blob-1 { width:280px;height:280px;background:#6D28D9;top:-40px;left:-60px;animation-delay:0s; }
+    .blob-2 { width:200px;height:200px;background:#4F46E5;bottom:60px;right:-40px;animation-delay:2s; }
+    .blob-3 { width:150px;height:150px;background:#EC4899;top:55%;left:40%;animation-delay:3.5s; }
+
+    .brand-logo {
+        display: flex; align-items: center; gap: 0.75rem;
+        margin-bottom: 3rem; position: relative; z-index: 1;
+    }
+    .brand-icon {
+        width: 48px; height: 48px; border-radius: 14px;
+        background: linear-gradient(135deg, #7C3AED, #6366F1);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.5rem; box-shadow: 0 8px 24px rgba(124,58,237,0.4);
+    }
+    .brand-name { font-size: 1.5rem; font-weight: 800; color: white; letter-spacing: -0.02em; }
+
+    .left-headline { position: relative; z-index: 1; }
+    .left-headline h1 {
+        font-size: 2.6rem; font-weight: 900; color: white;
+        line-height: 1.1; letter-spacing: -0.03em; margin: 0 0 1rem;
+    }
+    .left-headline h1 span {
+        background: linear-gradient(90deg, #C4B5FD, #93C5FD);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .left-headline p {
+        font-size: 1rem; color: rgba(196,181,253,0.75);
+        line-height: 1.65; max-width: 380px; margin: 0 0 2.5rem;
+    }
+
+    /* Role cards */
+    .role-cards { display: flex; gap: 1rem; position: relative; z-index: 1; }
+    .role-card {
+        flex: 1; background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 16px; padding: 1.25rem 1rem; text-align: center;
+        backdrop-filter: blur(10px);
+    }
+    .role-card .rc-icon { font-size: 2rem; margin-bottom: 0.5rem; }
+    .role-card .rc-title { font-size: 0.9rem; font-weight: 700; color: white; margin-bottom: 0.25rem; }
+    .role-card .rc-desc { font-size: 0.75rem; color: rgba(196,181,253,0.65); line-height: 1.4; }
+
+    /* ── RIGHT PANEL ── */
+    .auth-right {
+        width: 500px; flex-shrink: 0;
+        background: #111827;
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: center;
+        padding: 3rem 2.75rem;
+        position: relative; overflow: hidden;
+    }
+    .auth-right::before {
+        content: ''; position: absolute;
+        top: 0; left: 0; right: 0; height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(139,92,246,0.5), transparent);
+    }
+
+    .auth-form-box { width: 100%; animation: fadeSlideIn 0.55s ease both; }
+    .auth-form-box h2 {
+        font-size: 1.65rem; font-weight: 800; color: white;
+        margin: 0 0 0.35rem; letter-spacing: -0.02em;
+    }
+    .auth-form-box .sub {
+        color: rgba(148,163,184,0.8); font-size: 0.875rem; margin: 0 0 1.75rem;
+    }
+
+    .form-field { margin-bottom: 1.1rem; }
+    .form-field label {
+        display: block; font-size: 0.75rem; font-weight: 700;
+        color: #94A3B8; text-transform: uppercase;
+        letter-spacing: 0.07em; margin-bottom: 0.4rem;
+    }
+    .auth-input {
+        width: 100%; box-sizing: border-box;
+        background: #1E293B; border: 1.5px solid #334155;
+        color: white; font-family: 'Inter', sans-serif;
+        font-size: 0.92rem; border-radius: 12px;
+        padding: 0.75rem 1rem; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .auth-input::placeholder { color: #475569; }
+    .auth-input:focus {
+        outline: none; border-color: #7C3AED;
+        box-shadow: 0 0 0 3px rgba(124,58,237,0.18);
+    }
+
+    /* Role selector cards */
+    .role-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.1rem; }
+    .role-opt {
+        background: #1E293B; border: 2px solid #334155;
+        border-radius: 12px; padding: 1rem 0.75rem; text-align: center;
+        cursor: pointer; transition: all 0.2s;
+    }
+    .role-opt:hover { border-color: #7C3AED; background: rgba(124,58,237,0.08); }
+    .role-opt.selected { border-color: #7C3AED; background: rgba(124,58,237,0.12); }
+    .role-opt .opt-icon { font-size: 1.5rem; margin-bottom: 0.3rem; }
+    .role-opt .opt-label { font-size: 0.82rem; font-weight: 700; color: white; }
+    .role-opt .opt-desc { font-size: 0.7rem; color: #64748B; margin-top: 0.15rem; }
+    .role-opt.selected .opt-desc { color: #A78BFA; }
+
+    .auth-submit {
+        width: 100%; padding: 0.875rem;
+        background: linear-gradient(135deg, #7C3AED, #6366F1);
+        color: white; border: none; border-radius: 12px;
+        font-size: 1rem; font-weight: 800; font-family: 'Inter', sans-serif;
+        cursor: pointer; margin-top: 0.25rem;
+        transition: all 0.2s ease;
+        box-shadow: 0 6px 20px rgba(124,58,237,0.35);
+    }
+    .auth-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 28px rgba(124,58,237,0.5);
+    }
+    .auth-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .auth-error {
+        background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+        color: #FCA5A5; border-radius: 10px;
+        padding: 0.75rem 1rem; font-size: 0.85rem; font-weight: 500;
+        margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem;
+    }
+
+    .terms-note {
+        text-align: center; font-size: 0.72rem;
+        color: #475569; margin-top: 0.85rem; line-height: 1.5;
+    }
+
+    .divider {
+        display: flex; align-items: center; gap: 1rem;
+        margin: 1.25rem 0; color: #374151; font-size: 0.8rem;
+    }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: #1F2937; }
+
+    .auth-switch {
+        text-align: center; font-size: 0.875rem; color: #64748B; margin-top: 1rem;
+    }
+    .auth-switch a { color: #A78BFA; font-weight: 700; text-decoration: none; transition: color 0.2s; }
+    .auth-switch a:hover { color: #C4B5FD; }
+
+    @@media (max-width: 900px) {
+        .auth-left { display: none; }
+        .auth-right { width: 100%; }
+    }
+</style>
+
+<div class="auth-split-page">
+
+    <!-- ══ LEFT PANEL ══ -->
+    <div class="auth-left">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+
+        <div class="brand-logo">
+            <div class="brand-icon">🎓</div>
+            <span class="brand-name">ScaleFlow LMS</span>
+        </div>
+
+        <div class="left-headline">
+            <h1>Your Journey<br/>Starts <span>Here.</span></h1>
+            <p>Create your free account and choose your role — whether you're here to learn or to teach, we've got you covered.</p>
+
+            <div class="role-cards">
+                <div class="role-card">
+                    <div class="rc-icon">📚</div>
+                    <div class="rc-title">Student</div>
+                    <div class="rc-desc">Enroll in courses, track progress & earn certificates</div>
+                </div>
+                <div class="role-card">
+                    <div class="rc-icon">🎤</div>
+                    <div class="rc-title">Instructor</div>
+                    <div class="rc-desc">Create courses, upload content & grow your audience</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══ RIGHT PANEL ══ -->
+    <div class="auth-right">
+        <div class="auth-form-box">
+            <h2>Create your account ✨</h2>
+            <p class="sub">Free forever. No credit card required.</p>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="auth-error">⚠️ @errorMessage</div>
+            }
+
+            <EditForm Model="@registerModel" OnValidSubmit="HandleRegister">
+                <DataAnnotationsValidator />
+
+                <div class="form-field">
+                    <label>Full Name</label>
+                    <InputText @bind-Value="registerModel.Name" class="auth-input"
+                               placeholder="John Doe" />
+                    <ValidationMessage For="@(() => registerModel.Name)"
+                                       style="color:#F87171;font-size:0.78rem;margin-top:0.3rem;display:block;" />
+                </div>
+
+                <div class="form-field">
+                    <label>Email Address</label>
+                    <InputText @bind-Value="registerModel.Email" class="auth-input"
+                               placeholder="you@example.com" />
+                    <ValidationMessage For="@(() => registerModel.Email)"
+                                       style="color:#F87171;font-size:0.78rem;margin-top:0.3rem;display:block;" />
+                </div>
+
+                <div class="form-field">
+                    <label>Password</label>
+                    <InputText @bind-Value="registerModel.Password" type="password"
+                               class="auth-input" placeholder="Min. 6 characters" />
+                    <ValidationMessage For="@(() => registerModel.Password)"
+                                       style="color:#F87171;font-size:0.78rem;margin-top:0.3rem;display:block;" />
+                </div>
+
+                <!-- Role picker -->
+                <div class="form-field">
+                    <label>I want to…</label>
+                    <div class="role-selector">
+                        <div class="role-opt @(registerModel.Role == UserRole.Student ? "selected" : "")"
+                             @onclick='() => registerModel.Role = UserRole.Student'>
+                            <div class="opt-icon">📚</div>
+                            <div class="opt-label">Learn</div>
+                            <div class="opt-desc">Student account</div>
+                        </div>
+                        <div class="role-opt @(registerModel.Role == UserRole.Instructor ? "selected" : "")"
+                             @onclick='() => registerModel.Role = UserRole.Instructor'>
+                            <div class="opt-icon">🎤</div>
+                            <div class="opt-label">Teach</div>
+                            <div class="opt-desc">Instructor account</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="auth-submit" disabled="@isLoading">
+                    @(isLoading ? "Creating account…" : "Create Free Account →")
+                </button>
+
+                <p class="terms-note">
+                    By signing up you agree to our Terms of Service and Privacy Policy.
+                </p>
+            </EditForm>
+
+            <div class="divider">or</div>
+
+            <div class="auth-switch">
+                Already have an account? <a href="/auth/login">Sign in</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RegisterModel registerModel = new();
+    private string errorMessage = "";
+    private bool isLoading = false;
+
+    private async Task HandleRegister()
+    {
+        errorMessage = "";
+        isLoading = true;
+        try
+        {
+            var authService = (AuthService)AuthStateProvider;
+            var newUser = new User
+            {
+                Name     = registerModel.Name,
+                Email    = registerModel.Email,
+                Password = registerModel.Password,
+                Role     = registerModel.Role
+            };
+            var success = await authService.RegisterAsync(newUser);
+            if (success)
+            {
+                await authService.LoginAsync(newUser.Email, newUser.Password);
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = "That email is already registered. Try signing in instead.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Registration failed: {ex.Message}";
+        }
+        finally { isLoading = false; }
+    }
+
+    public class RegisterModel
+    {
+        [Required] public string Name { get; set; }
+        [Required, EmailAddress] public string Email { get; set; }
+        [Required, MinLength(6, ErrorMessage = "Password must be at least 6 characters")]
+        public string Password { get; set; }
+        public UserRole Role { get; set; } = UserRole.Student;
+    }
+}

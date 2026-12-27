@@ -1,0 +1,467 @@
+@page "/courses"
+@using LMS.Services
+@using LMS.Models
+@inject CourseService CourseService
+@rendermode InteractiveServer
+
+<style>
+    @@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    @@keyframes fadeUp   { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:translateY(0)} }
+    @@keyframes blob1    { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(30px,-20px) scale(1.08)} }
+    @@keyframes blob2    { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(-25px,20px) scale(1.05)} }
+    @@keyframes shimmer  { 0%{background-position:-600px 0} 100%{background-position:600px 0} }
+    @@keyframes spin     { to{transform:rotate(360deg)} }
+
+    * { font-family:'Inter',sans-serif; box-sizing:border-box; }
+
+    /* ── HERO ── */
+    .bc-hero {
+        background: linear-gradient(135deg,#0D0B2A 0%,#1a0533 35%,#1e1060 70%,#0c1a4a 100%);
+        padding: 4rem 2rem 6rem;
+        position: relative; overflow: hidden;
+    }
+    .bc-hero-blob {
+        position:absolute;border-radius:50%;filter:blur(80px);pointer-events:none;
+    }
+    .bc-hero-blob.b1{width:400px;height:400px;background:rgba(124,58,237,0.3);top:-100px;right:-60px;animation:blob1 9s ease-in-out infinite}
+    .bc-hero-blob.b2{width:300px;height:300px;background:rgba(99,102,241,0.25);bottom:-80px;left:8%;animation:blob2 11s ease-in-out infinite}
+    .bc-hero-blob.b3{width:200px;height:200px;background:rgba(236,72,153,0.15);top:40%;right:25%;animation:blob1 13s ease-in-out infinite reverse}
+
+    .bc-hero-inner {
+        max-width:1240px;margin:0 auto;position:relative;z-index:1;
+        animation:fadeUp 0.6s ease both;
+    }
+    .bc-eyebrow {
+        display:inline-flex;align-items:center;gap:0.5rem;
+        background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.25);
+        border-radius:999px;padding:0.35rem 1rem;
+        color:rgba(196,181,253,0.9);font-size:0.78rem;font-weight:700;
+        text-transform:uppercase;letter-spacing:0.1em;margin-bottom:1.25rem;
+    }
+    .bc-hero-title {
+        font-size:clamp(2rem,4vw,3rem);font-weight:900;color:white;
+        letter-spacing:-0.03em;line-height:1.1;margin:0 0 1rem;
+    }
+    .bc-hero-title span {
+        background:linear-gradient(90deg,#A78BFA 0%,#60A5FA 100%);
+        -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    }
+    .bc-hero-sub {
+        color:rgba(196,181,253,0.7);font-size:1rem;margin:0 0 2.25rem;max-width:520px;
+    }
+
+    /* Search bar inside hero */
+    .bc-hero-search {
+        display:flex;gap:0.75rem;max-width:620px;
+        background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);
+        border-radius:16px;padding:0.5rem 0.5rem 0.5rem 1.1rem;
+        backdrop-filter:blur(12px);
+    }
+    .bc-hero-search input {
+        flex:1;background:transparent;border:none;outline:none;
+        color:white;font-size:0.95rem;font-family:'Inter',sans-serif;
+    }
+    .bc-hero-search input::placeholder{color:rgba(196,181,253,0.5)}
+    .bc-hero-search-btn {
+        background:linear-gradient(135deg,#7C3AED,#6366F1);color:white;
+        border:none;border-radius:12px;padding:0.75rem 1.5rem;
+        font-weight:800;font-size:0.875rem;cursor:pointer;white-space:nowrap;
+        transition:all 0.2s ease;
+    }
+    .bc-hero-search-btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(124,58,237,0.45)}
+
+    /* Stats strip */
+    .bc-stats {
+        display:flex;gap:2rem;margin-top:2.5rem;flex-wrap:wrap;
+    }
+    .bc-stat { display:flex;align-items:center;gap:0.5rem; }
+    .bc-stat-num { font-size:1.25rem;font-weight:800;color:white; }
+    .bc-stat-label { font-size:0.8rem;color:rgba(196,181,253,0.65);font-weight:500; }
+
+    /* ── BODY ── */
+    .bc-body {
+        max-width:1240px;margin:-3rem auto 0;
+        padding:0 1.5rem 5rem;position:relative;z-index:2;
+    }
+
+    /* ── FILTER BAR ── */
+    .bc-filter-bar {
+        background:white;border-radius:20px;
+        box-shadow:0 8px 32px rgba(0,0,0,0.1);border:1px solid #F1F5F9;
+        padding:1.25rem 1.5rem;margin-bottom:2rem;
+        display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;
+        animation:fadeUp 0.5s ease both;
+    }
+    .bc-cat-pill {
+        border:none;cursor:pointer;border-radius:999px;
+        padding:0.45rem 1.15rem;font-size:0.82rem;font-weight:700;
+        font-family:'Inter',sans-serif;transition:all 0.18s ease;white-space:nowrap;
+    }
+    .bc-cat-pill.active {
+        background:linear-gradient(135deg,#7C3AED,#6366F1);color:white;
+        box-shadow:0 4px 14px rgba(124,58,237,0.35);
+    }
+    .bc-cat-pill:not(.active) {
+        background:#F1F5F9;color:#64748B;
+    }
+    .bc-cat-pill:not(.active):hover{background:#E2E8F0;color:#1E293B}
+
+    /* ── RESULTS BAR ── */
+    .bc-results-bar {
+        display:flex;justify-content:space-between;align-items:center;
+        margin-bottom:1.5rem;flex-wrap:wrap;gap:0.75rem;
+    }
+    .bc-results-text{font-size:0.9rem;color:#64748B}
+    .bc-results-text strong{color:#1E293B}
+
+    /* ── SKELETON ── */
+    .bc-skeleton-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1.5rem}
+    .bc-skeleton-card{
+        background:white;border-radius:20px;overflow:hidden;
+        border:1px solid #F1F5F9;
+    }
+    .bc-skeleton-img{
+        height:190px;
+        background:linear-gradient(90deg,#F1F5F9 25%,#E2E8F0 50%,#F1F5F9 75%);
+        background-size:800px 100%;animation:shimmer 1.4s infinite linear;
+    }
+    .bc-skeleton-body{padding:1.25rem}
+    .bc-skeleton-line{
+        height:14px;border-radius:6px;margin-bottom:10px;
+        background:linear-gradient(90deg,#F1F5F9 25%,#E2E8F0 50%,#F1F5F9 75%);
+        background-size:800px 100%;animation:shimmer 1.4s infinite linear;
+    }
+
+    /* ── COURSE GRID ── */
+    .bc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1.75rem}
+
+    .bc-card{
+        background:white;border-radius:20px;overflow:hidden;
+        border:1px solid #F1F5F9;
+        box-shadow:0 2px 10px rgba(0,0,0,0.05);
+        transition:all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+        text-decoration:none;color:inherit;display:block;
+        animation:fadeUp 0.5s ease both;
+    }
+    .bc-card:hover{
+        transform:translateY(-10px) scale(1.01);
+        box-shadow:0 24px 52px rgba(0,0,0,0.13);
+        border-color:rgba(124,58,237,0.15);
+    }
+
+    .bc-card-img-wrap{position:relative;overflow:hidden}
+    .bc-card-img{
+        width:100%;height:190px;object-fit:cover;
+        transition:transform 0.5s ease;display:block;
+    }
+    .bc-card:hover .bc-card-img{transform:scale(1.07)}
+
+    .bc-card-overlay{
+        position:absolute;inset:0;
+        background:linear-gradient(to top,rgba(0,0,0,0.55) 0%,transparent 50%);
+        opacity:0;transition:opacity 0.3s;
+    }
+    .bc-card:hover .bc-card-overlay{opacity:1}
+
+    .bc-card-cta{
+        position:absolute;bottom:1rem;left:50%;transform:translateX(-50%) translateY(6px);
+        background:white;color:#7C3AED;border-radius:999px;
+        padding:0.45rem 1.25rem;font-size:0.78rem;font-weight:800;
+        white-space:nowrap;opacity:0;transition:all 0.25s ease;
+    }
+    .bc-card:hover .bc-card-cta{opacity:1;transform:translateX(-50%) translateY(0)}
+
+    .bc-cat-badge{
+        position:absolute;top:0.85rem;left:0.85rem;
+        background:rgba(15,23,42,0.7);backdrop-filter:blur(8px);
+        color:white;padding:0.28rem 0.8rem;border-radius:999px;
+        font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;
+    }
+    .bc-lesson-badge{
+        position:absolute;top:0.85rem;right:0.85rem;
+        background:rgba(255,255,255,0.92);backdrop-filter:blur(6px);
+        color:#1E293B;padding:0.28rem 0.7rem;border-radius:999px;
+        font-size:0.7rem;font-weight:700;
+    }
+
+    .bc-card-body{padding:1.4rem}
+    .bc-card-title{
+        font-size:1rem;font-weight:700;color:#1E293B;
+        margin:0 0 0.85rem;line-height:1.4;
+        display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    }
+    .bc-card-meta{display:flex;align-items:center;justify-content:space-between}
+    .bc-instructor{display:flex;align-items:center;gap:0.55rem}
+    .bc-avatar{
+        width:28px;height:28px;border-radius:50%;flex-shrink:0;
+        background:linear-gradient(135deg,#7C3AED,#6366F1);
+        display:flex;align-items:center;justify-content:center;
+        color:white;font-size:0.68rem;font-weight:800;
+    }
+    .bc-instructor-name{color:#64748B;font-size:0.8rem;font-weight:600}
+    .bc-enroll-chip{
+        background:linear-gradient(135deg,rgba(124,58,237,0.08),rgba(99,102,241,0.08));
+        color:#7C3AED;border-radius:999px;padding:0.28rem 0.75rem;
+        font-size:0.72rem;font-weight:800;border:1px solid rgba(124,58,237,0.15);
+    }
+
+    /* ── EMPTY STATE ── */
+    .bc-empty{
+        text-align:center;padding:5rem 2rem;background:white;border-radius:24px;
+        border:1px solid #F1F5F9;box-shadow:0 4px 20px rgba(0,0,0,0.05);
+    }
+    .bc-empty-icon{font-size:4rem;margin-bottom:1rem}
+    .bc-empty h3{margin:0 0 0.5rem;color:#1E293B;font-size:1.25rem;font-weight:700}
+    .bc-empty p{color:#94A3B8;margin:0 0 1.5rem}
+    .bc-empty-btn{
+        display:inline-block;background:linear-gradient(135deg,#7C3AED,#6366F1);
+        color:white;border:none;border-radius:12px;padding:0.7rem 1.75rem;
+        font-weight:700;font-size:0.875rem;cursor:pointer;font-family:'Inter',sans-serif;
+    }
+
+    /* ── PAGINATION ── */
+    .bc-pagination{
+        display:flex;justify-content:center;align-items:center;
+        gap:0.5rem;margin-top:3rem;
+    }
+    .bc-page-btn{
+        border:none;border-radius:12px;padding:0.65rem 1.4rem;
+        font-weight:700;font-size:0.875rem;cursor:pointer;
+        font-family:'Inter',sans-serif;transition:all 0.18s ease;
+    }
+    .bc-page-btn.active{
+        background:linear-gradient(135deg,#7C3AED,#6366F1);color:white;
+        box-shadow:0 4px 14px rgba(124,58,237,0.35);
+    }
+    .bc-page-btn.nav{
+        background:linear-gradient(135deg,#7C3AED,#6366F1);color:white;
+        box-shadow:0 4px 14px rgba(124,58,237,0.3);
+    }
+    .bc-page-btn.nav:disabled{background:#F1F5F9;color:#94A3B8;box-shadow:none;cursor:not-allowed}
+    .bc-page-btn.nav:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(124,58,237,0.4)}
+    .bc-page-num{background:#F1F5F9;color:#475569}
+    .bc-page-num.cur{background:linear-gradient(135deg,#7C3AED,#6366F1);color:white;box-shadow:0 4px 12px rgba(124,58,237,0.3)}
+</style>
+
+<!-- ══ HERO ══ -->
+<div class="bc-hero">
+    <div class="bc-hero-blob b1"></div>
+    <div class="bc-hero-blob b2"></div>
+    <div class="bc-hero-blob b3"></div>
+
+    <div class="bc-hero-inner">
+        <div class="bc-eyebrow">🚀 Explore &amp; Learn</div>
+        <h1 class="bc-hero-title">
+            Find Your Next<br/><span>Favorite Course</span>
+        </h1>
+        <p class="bc-hero-sub">
+            Browse expert-crafted courses across programming, design, business, AI and more — all free, forever.
+        </p>
+
+        <!-- Inline search -->
+        <div class="bc-hero-search">
+            <span style="font-size:1.1rem;opacity:0.6">🔍</span>
+            <input @bind="searchTerm" @bind:event="oninput" @onkeyup="FilterCourses"
+                   placeholder="Search by title, topic, or instructor…" />
+            <button class="bc-hero-search-btn" @onclick="FilterCourses">find</button>
+        </div>
+
+        <div class="bc-stats">
+            @if (totalCount > 0)
+            {
+                <div class="bc-stat">
+                    <span class="bc-stat-num">@totalCount</span>
+                    <span class="bc-stat-label">Courses Available</span>
+                </div>
+            }
+            <div class="bc-stat">
+                <span class="bc-stat-num">100%</span>
+                <span class="bc-stat-label">Free Access</span>
+            </div>
+            <div class="bc-stat">
+                <span class="bc-stat-num">AI</span>
+                <span class="bc-stat-label">Tutor on Every Lesson</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══ BODY ══ -->
+<div class="bc-body">
+
+    <!-- Category pill filter -->
+    <div class="bc-filter-bar">
+        <span style="font-size:0.78rem;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;white-space:nowrap;">
+            Filter by:
+        </span>
+        @foreach (var cat in categories)
+        {
+            <button class="bc-cat-pill @(selectedCategory == cat.Value ? "active" : "")"
+                    @onclick="() => SelectCategory(cat.Value)">
+                @cat.Label
+            </button>
+        }
+    </div>
+
+    <!-- Results bar -->
+    @if (courses != null)
+    {
+        <div class="bc-results-bar">
+            <p class="bc-results-text">
+                Showing <strong>@courses.Count</strong> course@(courses.Count == 1 ? "" : "s")
+                @if (!string.IsNullOrEmpty(searchTerm) || !string.IsNullOrEmpty(selectedCategory))
+                {
+                    <span> matching your filters</span>
+                }
+            </p>
+            @if (!string.IsNullOrEmpty(searchTerm) || !string.IsNullOrEmpty(selectedCategory))
+            {
+                <button @onclick="ClearFilters"
+                        style="background:none;border:none;color:#7C3AED;font-weight:700;
+                               font-size:0.82rem;cursor:pointer;font-family:'Inter',sans-serif;">
+                    ✕ Clear filters
+                </button>
+            }
+        </div>
+    }
+
+    <!-- Skeleton loading -->
+    @if (courses == null)
+    {
+        <div class="bc-skeleton-grid">
+            @for (int i = 0; i < 9; i++)
+            {
+                <div class="bc-skeleton-card">
+                    <div class="bc-skeleton-img"></div>
+                    <div class="bc-skeleton-body">
+                        <div class="bc-skeleton-line" style="width:80%"></div>
+                        <div class="bc-skeleton-line" style="width:55%"></div>
+                        <div class="bc-skeleton-line" style="width:40%"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else if (!courses.Any())
+    {
+        <div class="bc-empty">
+            <div class="bc-empty-icon">🔍</div>
+            <h3>No courses found</h3>
+            <p>Try a different keyword or category, or clear your filters.</p>
+            <button class="bc-empty-btn" @onclick="ClearFilters">Clear Filters</button>
+        </div>
+    }
+    else
+    {
+        <div class="bc-grid">
+            @foreach (var (course, i) in courses.Select((c, idx) => (c, idx)))
+            {
+                var lessonCount = course.Sections.Sum(s => s.Lessons.Count);
+                var initial = course.Instructor?.Name?.Length > 0
+                    ? course.Instructor.Name[0].ToString().ToUpper() : "?";
+
+                <a href="/courses/@course.Slug" class="bc-card"
+                   style="animation-delay:@(i * 0.05)s">
+                    <div class="bc-card-img-wrap">
+                        <img class="bc-card-img"
+                             src="@(string.IsNullOrEmpty(course.ThumbnailUrl) ? "/images/default-course.jpg" : course.ThumbnailUrl)"
+                             alt="@course.Title" />
+                        <div class="bc-card-overlay"></div>
+                        <span class="bc-card-cta">View Course →</span>
+                        <span class="bc-cat-badge">@course.Category</span>
+                        @if (lessonCount > 0)
+                        {
+                            <span class="bc-lesson-badge">🎬 @lessonCount lessons</span>
+                        }
+                    </div>
+
+                    <div class="bc-card-body">
+                        <h3 class="bc-card-title">@course.Title</h3>
+                        <div class="bc-card-meta">
+                            <div class="bc-instructor">
+                                <div class="bc-avatar">@initial</div>
+                                <span class="bc-instructor-name">@course.Instructor?.Name</span>
+                            </div>
+                            <span class="bc-enroll-chip">Free</span>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+
+        <!-- Pagination -->
+        @if (totalPages > 1)
+        {
+            <div class="bc-pagination">
+                <button class="bc-page-btn nav" disabled="@(currentPage == 1)" @onclick="PrevPage">
+                    ← Prev
+                </button>
+
+                @for (int p = 1; p <= totalPages; p++)
+                {
+                    var pg = p;
+                    <button class="bc-page-btn bc-page-num @(currentPage == pg ? "cur" : "")"
+                            @onclick="() => GoToPage(pg)">
+                        @pg
+                    </button>
+                }
+
+                <button class="bc-page-btn nav" disabled="@(currentPage >= totalPages)" @onclick="NextPage">
+                    Next →
+                </button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<Course>? courses;
+    private string searchTerm = "";
+    private string selectedCategory = "";
+    private int currentPage = 1;
+    private int pageSize = 9;
+    private int totalPages = 1;
+    private int totalCount = 0;
+
+    private record CategoryOption(string Label, string Value);
+    private List<CategoryOption> categories = new()
+    {
+        new("🌐 All",                   ""),
+        new("💻 Programming",           "Programming"),
+        new("🎨 Design",                "Design"),
+        new("💼 Business",              "Business"),
+        new("🌍 Web Development",       "Web Development"),
+        new("🤖 Artificial Intelligence","Artificial Intelligence"),
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadCourses();
+
+    private async Task FilterCourses() { currentPage = 1; await LoadCourses(); }
+
+    private async Task SelectCategory(string cat)
+    {
+        selectedCategory = cat;
+        currentPage = 1;
+        await LoadCourses();
+    }
+
+    private async Task ClearFilters()
+    {
+        searchTerm = "";
+        selectedCategory = "";
+        currentPage = 1;
+        await LoadCourses();
+    }
+
+    private async Task LoadCourses()
+    {
+        totalCount = await CourseService.GetPublishedCoursesCountAsync(searchTerm, selectedCategory);
+        totalPages = Math.Max(1, (int)Math.Ceiling((double)totalCount / pageSize));
+        courses = await CourseService.GetPublishedCoursesAsync(searchTerm, selectedCategory, currentPage, pageSize);
+    }
+
+    private async Task PrevPage()  { if (currentPage > 1)            { currentPage--; await LoadCourses(); } }
+    private async Task NextPage()  { if (currentPage < totalPages)   { currentPage++; await LoadCourses(); } }
+    private async Task GoToPage(int p) { currentPage = p; await LoadCourses(); }
+}
